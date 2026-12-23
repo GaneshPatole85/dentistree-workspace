@@ -58,7 +58,7 @@ New-Item -ItemType File -Path database\database.sqlite -Force
 php artisan migrate:fresh --force
 ```
 
-All 9 migrations execute cleanly and create `users`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, and `appointments`.
+All 11 migrations execute cleanly and create `users`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, and `appointments`.
 
 ## 3. Running Locally
 
@@ -75,11 +75,11 @@ Tested against local SQLite + `MAIL_MAILER=log` + disabled WhatsApp/SMS:
 
 | Check / Endpoint | Observed Result | Notes |
 | --- | --- | --- |
-| `php artisan migrate:fresh --force` | `Passed` (9/9 migrations) | Creates SQLite schema including `confirmed_at` & `cancelled_at` |
-| `GET /`, `/about`, `/services`, `/gallery`, `/ourteam`, `/appointment`, `/contact`, `/blogs`, `/privacy-policy`, `/up` | `200 OK` | All 10 routes render cleanly |
+| `php artisan migrate:fresh --force` | `Passed` (11/11 migrations) | Creates schema including `action_token`, `visit_token`, `confirmed_at`, `cancelled_at`, `visited_at` |
+| `GET /`, `/about`, `/services`, `/gallery`, `/ourteam`, `/appointment`, `/contact`, `/blogs`, `/privacy-policy`, `/up` | `200 OK` | All 10 routes render cleanly (0 browser console/network errors) |
 | `POST /contact` (`subject=general`) | `302` redirect to `/contact` | Inquiry email logged via `MAIL_MAILER=log` |
 | `POST /appointments/store` (no CSRF) | `419` | CSRF protection active |
 | `POST /appointments/store` (empty JSON) | `422` JSON | Validation returns JSON error array |
 | `POST /appointments/store` (valid JSON) | `200` JSON (`{"success":true,...}`) | Saves `appointments` row; skips SMS (`SMS_ENABLED=false`) and logs email |
 | `GET /appointments/1/confirm` (unsigned) | `403 Forbidden` | Rejected by `signed` middleware |
-| `php artisan test` | `9 passed (45 assertions)` | Unit + Feature suites pass with `Mail::fake()` / `Http::fake()` (run outside Windows sandbox) |
+| `php artisan test` | `15 passed (121 assertions)` | Unit + Feature suites pass with `Mail::fake()` / `Http::fake()` (run outside Windows sandbox) |

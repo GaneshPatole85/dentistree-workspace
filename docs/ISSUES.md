@@ -18,6 +18,14 @@ This file tracks all findings discovered during onboarding and their current sta
 - **#11 & #12 & #15 [RESOLVED] Notification service bugs:** Deferred `ContactController` notifications with `afterResponse()`, guarded null patient emails, fixed `isEmailConfigured()` Laravel 12 keys, moved `SMSService`/`DoctorNotificationService` off raw `env()` to `config()`, wired `DOCTOR_EMAIL` in `config/notification.php`, and extracted [`PhoneFormatter`](file:///d:/dentistree-workspace/app/Support/PhoneFormatter.php).
 - **#17 [RESOLVED partially] Blog newsletter reload:** Added client-side submit handler in [`blogs.blade.php`](file:///d:/dentistree-workspace/resources/views/blogs.blade.php); articles remain static `#` placeholders.
 - **#21 [RESOLVED] `general-inquiry.blade.php` UTC timestamp:** Updated to `Asia/Kolkata` IST.
+- **T1 [BLOCKED]:** SoftGrid footer credit (`Developed by SoftGrid Info Pvt Ltd`) is blocked because no official SoftGrid logo file was supplied in the repository.
+- **T2 [RESOLVED]:** Patient booking acknowledgement email verified with `preferred_date`, "Not Yet Confirmed" badge, zero action links, and failure isolation tests.
+- **T3 [RESOLVED]:** Doctor email Confirm/Cancel links anchored to `APP_URL`, protected by `signed` + single-use `action_token` + scanner-safe `GET` preview -> `POST` execution, and idempotent on repeat clicks.
+- **T4 [RESOLVED]:** Doctor email Confirm/Cancel buttons enforce inline `color: #ffffff !important;` on both `<a>` and inner `<span>`.
+- **T5 [RESOLVED]:** Confirmation email includes `preferred_date`, patient details, and clinic contacts, logs failures, and avoids duplicate sends on repeat clicks.
+- **T6 [RESOLVED]:** Home page `"5,000+ Happy Patients"` badge reads live visited count from MySQL (`VISITED_PATIENTS_BASE` + confirmed appointments with `visited_at`), via signed single-use `appointments.visit` flow.
+- **T7 [RESOLVED]:** Footer Contact email row aligned inside its indented bulleted item across `1440px`, `768px`, and `375px`.
+- **T8 [RESOLVED]:** Navbar shortened to `74px` desktop / `66px` mobile height with unified mobile drawer and `84px` anchor scroll offset.
 
 ---
 

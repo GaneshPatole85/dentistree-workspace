@@ -77,28 +77,33 @@ flowchart TD
 
 ---
 
-## 4. Doctor Confirm / Cancel Link Flow
+## 4. Doctor Confirm / Cancel & Mark Visited Flow
 
 ```mermaid
 sequenceDiagram
     actor Actor as Doctor (Signed Email Link)
-    participant Route as GET /appointments/{id}/confirm or /cancel (signed)
+    participant GetRoute as GET /appointments/{id}/confirm|cancel|visit (signed)
+    participant PostRoute as POST /appointments/{id}/confirm|cancel|visit
     participant Ctrl as AppointmentController
     participant DB as appointments table
     participant Mail as EmailService
     participant SMS as SMSService
 
-    Actor->>Route: GET /appointments/{id}/confirm (or /cancel) + ?signature=...
-    alt Invalid or missing signature
-        Route-->>Actor: 403 Forbidden
-    else Valid signature
-        Route->>Ctrl: Route-model binding loads Appointment
-        Ctrl->>DB: Update status + confirmed_at (or cancelled_at)
-        Ctrl->>Mail: sendConfirmationToPatient (or sendCancellationToPatient)
+    Actor->>GetRoute: GET signed URL + single-use token
+    alt Invalid signature or token
+        GetRoute-->>Actor: 403 Forbidden
+    else Already processed
+        GetRoute-->>Actor: 200 Already Processed view (no mutation, no duplicate mail)
+    else Valid pending/confirmed state
+        GetRoute-->>Actor: 200 Confirmation button form (scanner-safe GET)
+        Actor->>PostRoute: Submit POST (+ CSRF + token)
+        PostRoute->>Ctrl: DB::transaction + lockForUpdate()
+        Ctrl->>DB: Update status/timestamp + clear single-use token
+        Ctrl->>Mail: Send confirmation/cancellation email once (on confirm/cancel)
         opt Confirm only
             Ctrl->>SMS: sendConfirmationToPatient
         end
-        Ctrl-->>Actor: 302 redirect /#appointment (success flash)
+        Ctrl-->>Actor: 302 redirect (with signed Mark Visited link after confirm)
     end
 ```
 

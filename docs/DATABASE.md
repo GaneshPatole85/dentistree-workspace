@@ -18,6 +18,8 @@
 | 7 | `2026_04_04_104219_add_missing_fields_to_appointments_table.php` | Adds `age`, `gender`, `preferred_date`, `appointment_type`, `urgency`, `medical_history`, `previous_dental_work`, `chief_complaint`, `referral_source`, `previous_visit` | Runs cleanly |
 | 8 | `2026_04_05_105100_clean_appointments_table.php` | Drops `message`, renames `chief_complaint` -> `message`, drops `medical_history`, `previous_dental_work`, `referral_source`, `previous_visit`, `confirmed_at`, `doctor_notes` | Runs cleanly |
 | 9 | `2026_04_06_000001_add_confirmation_and_cancellation_timestamps_to_appointments_table.php` | Adds `confirmed_at` and `cancelled_at` (`timestamp()->nullable()`) with `hasColumn` guards | Runs cleanly |
+| 10 | `2026_04_06_000002_add_action_token_to_appointments_table.php` | Adds unique nullable `action_token` (64 chars) for single-use confirm/cancel actions | Runs cleanly |
+| 11 | `2026_04_06_000003_add_visited_fields_to_appointments_table.php` | Adds nullable `visited_at` and unique nullable `visit_token` (64 chars) for visited-patient count | Runs cleanly |
 
 ## Tables
 
@@ -33,8 +35,11 @@
 | `preferred_time_slot` | `string` | `nullable` | Set to `null` from `/contact` |
 | `agreed_to_contact` | `boolean` | default `false` | |
 | `status` | `enum('pending','confirmed','cancelled')` | default `'pending'` | |
+| `action_token` | `string(64)` | `nullable`, unique | Single-use token cleared on confirm/cancel |
+| `visit_token` | `string(64)` | `nullable`, unique | Single-use token generated on confirm, cleared on visit |
 | `confirmed_at` | `timestamp` | `nullable` | Set by `AppointmentController@confirm` |
 | `cancelled_at` | `timestamp` | `nullable` | Set by `AppointmentController@cancel` |
+| `visited_at` | `timestamp` | `nullable` | Set by `AppointmentController@markVisited` |
 | `age` | `integer` | `nullable` | Set to `null` from `/contact` |
 | `gender` | `enum('male','female','other')` | `nullable` | Set to `null` from `/contact` |
 | `preferred_date` | `date` | `nullable` | Set to `null` from `/contact` |

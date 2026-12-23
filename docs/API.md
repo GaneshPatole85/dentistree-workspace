@@ -65,19 +65,25 @@ All application routes are defined in [`routes/web.php`](file:///d:/dentistree-w
     - No DB write. Calls `EmailService::sendGeneralInquiry($validated)`.
 - **Response:** `302` redirect to `/contact` with session flash `success`, or `302` back with validation errors.
 
-### 3. `GET /appointments/{appointment}/confirm` (`appointments.confirm`)
-- **Controller:** [`AppointmentController@confirm`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php)
-- **Auth & Middleware:** `web` + `signed` (`URL::signedRoute` signature required; returns `403` otherwise)
-- **Database Tables:** Reads & updates `appointments` (`status='confirmed'`, `confirmed_at=now()`).
-- **Side Effects:** Sends `EmailService::sendConfirmationToPatient()` (when `email` is present) and `SMSService::sendConfirmationToPatient()` (when `SMS_ENABLED=true`).
-- **Response:** `302` redirect to `/#appointment` with flash `success` or `error`.
+### 3. `GET|POST /appointments/{appointment}/confirm` (`appointments.confirm`, `appointments.confirm.execute`)
+- **Controller:** [`AppointmentController@showConfirm`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) (`GET`), [`AppointmentController@confirm`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) (`POST`)
+- **Auth & Middleware:** `GET` uses `signed` middleware + verifies single-use `action_token` (scanner-safe preview page, never mutates on `GET`). `POST` uses `throttle:20,1`, CSRF, and single-use `action_token` inside `DB::transaction`.
+- **Database Tables:** Updates `appointments` (`status='confirmed'`, `confirmed_at=now()`, `action_token=null`, `visit_token=<random>`).
+- **Side Effects:** Sends `EmailService::sendConfirmationToPatient()` and `SMSService::sendConfirmationToPatient()` once (idempotent on repeat clicks).
+- **Response:** `200` preview/already-processed view (`GET`) or `302` redirect to `/#appointment` (`POST`).
 
-### 4. `GET /appointments/{appointment}/cancel` (`appointments.cancel`)
-- **Controller:** [`AppointmentController@cancel`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php)
-- **Auth & Middleware:** `web` + `signed` (`URL::signedRoute` signature required; returns `403` otherwise)
-- **Database Tables:** Reads & updates `appointments` (`status='cancelled'`, `cancelled_at=now()`).
-- **Side Effects:** Sends `EmailService::sendCancellationToPatient()` (when `email` is present).
-- **Response:** `302` redirect to `/#appointment` with flash `success` or `error`.
+### 4. `GET|POST /appointments/{appointment}/cancel` (`appointments.cancel`, `appointments.cancel.execute`)
+- **Controller:** [`AppointmentController@showCancel`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) (`GET`), [`AppointmentController@cancel`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) (`POST`)
+- **Auth & Middleware:** `GET` uses `signed` middleware + `action_token` (scanner-safe preview). `POST` uses `throttle:20,1`, CSRF, and single-use `action_token`.
+- **Database Tables:** Updates `appointments` (`status='cancelled'`, `cancelled_at=now()`, `action_token=null`).
+- **Side Effects:** Sends `EmailService::sendCancellationToPatient()` once (idempotent on repeat clicks).
+- **Response:** `200` preview/already-processed view (`GET`) or `302` redirect to `/#appointment` (`POST`).
+
+### 5. `GET|POST /appointments/{appointment}/visit` (`appointments.visit`, `appointments.visit.execute`)
+- **Controller:** [`AppointmentController@showVisit`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) (`GET`), [`AppointmentController@markVisited`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) (`POST`)
+- **Auth & Middleware:** Only allowed when `status === 'confirmed'`. `GET` uses `signed` middleware + `visit_token`. `POST` uses `throttle:20,1`, CSRF, and single-use `visit_token`.
+- **Database Tables:** Updates `appointments` (`visited_at=now()`, `visit_token=null`), incrementing `Appointment::visitedPatientCount()` by 1 once per appointment.
+- **Response:** `200` preview/already-visited view (`GET`) or `302` redirect to `/` (`POST`).
 
 ## Artisan Console Commands
 
