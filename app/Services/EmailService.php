@@ -167,20 +167,64 @@ class EmailService
     }
     
     /**
-     * Generate a signed, single-use action URL anchored to APP_URL for doctor email links.
+     * Generate a signed, single-use action URL from .env notification config (falling back to APP_URL).
      */
     private function generateActionUrl(string $routeName, Appointment $appointment): string
     {
-        $appUrl = rtrim((string) config('app.url'), '/');
+        $configKey = match ($routeName) {
+            'appointments.confirm' => 'notification.appointment_actions.confirm_url',
+            'appointments.cancel' => 'notification.appointment_actions.cancel_url',
+            default => null,
+        };
+
+        $configuredUrl = $configKey ? trim((string) config($configKey)) : '';
+        $fallbackBaseUrl = trim((string) (config('app.url') ?: config('notification.app_url')));
+        $targetUrl = $configuredUrl !== '' ? $configuredUrl : $fallbackBaseUrl;
+
         $params = ['appointment' => $appointment->id];
         if (!empty($appointment->action_token)) {
             $params['token'] = $appointment->action_token;
         }
 
-        if ($appUrl !== '') {
-            URL::forceRootUrl($appUrl);
-            if (str_starts_with($appUrl, 'https://')) {
-                URL::forceScheme('https');
+        if ($targetUrl !== '') {
+            $resolvedTarget = str_replace(
+                ['{id}', '{appointment}', '{token}'],
+                [(string) $appointment->id, (string) $appointment->id, (string) ($appointment->action_token ?? '')],
+                $targetUrl
+            );
+
+            $parsed = parse_url($resolvedTarget);
+            $scheme = $parsed['scheme'] ?? '';
+            $host = $parsed['host'] ?? '';
+            $port = isset($parsed['port']) ? ':' . $parsed['port'] : '';
+            $origin = ($scheme !== '' && $host !== '') ? "{$scheme}://{$host}{$port}" : '';
+            $configuredPath = trim((string) ($parsed['path'] ?? ''), '/');
+            $routePath = trim((string) parse_url(route($routeName, ['appointment' => $appointment->id], false), PHP_URL_PATH), '/');
+
+            // If .env specifies a custom external/non-route URL, return it with token/signature query params
+            if ($configuredPath !== '' && $configuredPath !== $routePath) {
+                $query = [];
+                if (!empty($parsed['query'])) {
+                    parse_str($parsed['query'], $query);
+                }
+                if (!empty($appointment->action_token) && !str_contains($targetUrl, '{token}')) {
+                    $query['token'] = $appointment->action_token;
+                }
+                $baseWithoutQuery = strtok($resolvedTarget, '?');
+                $urlBeforeSig = $baseWithoutQuery . (!empty($query) ? '?' . http_build_query($query) : '');
+                $rawKey = (string) config('app.key');
+                $signingKey = str_starts_with($rawKey, 'base64:') ? (base64_decode(substr($rawKey, 7), true) ?: $rawKey) : $rawKey;
+                $query['signature'] = hash_hmac('sha256', $urlBeforeSig, $signingKey);
+
+                return $baseWithoutQuery . '?' . http_build_query($query);
+            }
+
+            $baseRoot = $origin !== '' ? $origin : rtrim($resolvedTarget, '/');
+            if ($baseRoot !== '') {
+                URL::forceRootUrl($baseRoot);
+                if (str_starts_with($baseRoot, 'https://')) {
+                    URL::forceScheme('https');
+                }
             }
         }
 

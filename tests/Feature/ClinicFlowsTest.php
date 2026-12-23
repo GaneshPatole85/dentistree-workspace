@@ -28,11 +28,16 @@ class ClinicFlowsTest extends TestCase
             '/contact',
             '/blogs',
             '/privacy-policy',
-            '/up',
         ] as $path) {
             $response = $this->get($path);
-            $response->assertStatus(200);
+            $response->assertStatus(200)
+                ->assertSee('Developed by SoftGrid Info Pvt Ltd')
+                ->assertSee('https://softgridinfo.in/')
+                ->assertSee('softgrid-logo.png')
+                ->assertSee('rel="noopener"', false);
         }
+
+        $this->get('/up')->assertStatus(200);
 
         $homeHtml = $this->get('/')->getContent();
         $this->assertStringNotContainsString('homeAppointmentForm', $homeHtml);
@@ -181,7 +186,12 @@ class ClinicFlowsTest extends TestCase
 
     public function test_doctor_email_action_links_use_configured_production_app_url(): void
     {
-        config(['app.url' => 'https://dentistreeimplantstudio.com']);
+        config([
+            'app.url' => 'https://dentistreeimplantstudio.com',
+            'notification.app_url' => null,
+            'notification.appointment_actions.confirm_url' => null,
+            'notification.appointment_actions.cancel_url' => null,
+        ]);
 
         $appointment = Appointment::create([
             'first_name' => 'Rohan',
@@ -500,5 +510,44 @@ class ClinicFlowsTest extends TestCase
             'mail.mailers.smtp.password' => 'secret',
         ]);
         $this->assertTrue($service->isEmailConfigured());
+    }
+
+    public function test_doctor_email_action_links_use_env_configured_confirm_and_cancel_urls(): void
+    {
+        config([
+            'app.url' => 'http://localhost',
+            'notification.appointment_actions.confirm_url' => 'https://clinic-actions.example.com/appointments/{id}/confirm',
+            'notification.appointment_actions.cancel_url' => 'https://clinic-actions.example.com/appointments/{id}/cancel',
+        ]);
+
+        $appointment = Appointment::create([
+            'first_name' => 'Kavita',
+            'last_name' => 'Nair',
+            'email' => 'kavita@example.com',
+            'phone' => '9876543219',
+            'age' => 33,
+            'gender' => 'female',
+            'preferred_date' => now()->addDays(2)->format('Y-m-d'),
+            'preferred_time_slot' => 'Morning 9:00 AM - 11:00 AM',
+            'appointment_type' => 'consultation',
+            'urgency' => 'routine',
+            'status' => 'pending',
+        ]);
+
+        $capturedHtml = '';
+        Mail::shouldReceive('send')
+            ->once()
+            ->withArgs(function ($view, $data) use (&$capturedHtml) {
+                $capturedHtml = view($view, $data)->render();
+                return $view === 'emails.doctor-appointment-request';
+            });
+
+        $service = new EmailService();
+        $this->assertTrue($service->sendAppointmentRequestToDoctor($appointment));
+
+        $this->assertStringContainsString("https://clinic-actions.example.com/appointments/{$appointment->id}/confirm", $capturedHtml);
+        $this->assertStringContainsString("https://clinic-actions.example.com/appointments/{$appointment->id}/cancel", $capturedHtml);
+        $this->assertStringNotContainsString('http://localhost', $capturedHtml);
+        $this->assertStringNotContainsString('127.0.0.1', $capturedHtml);
     }
 }

@@ -12,6 +12,11 @@ return [
 
     'app_url' => env('APP_URL'),
 
+    'appointment_actions' => [
+        'confirm_url' => env('APPOINTMENT_CONFIRM_URL'),
+        'cancel_url' => env('APPOINTMENT_CANCEL_URL'),
+    ],
+
     'clinic' => [
         'visited_patients_base' => (int) env('VISITED_PATIENTS_BASE', 5000),
     ],
