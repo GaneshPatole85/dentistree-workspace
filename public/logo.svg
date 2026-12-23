@@ -1,0 +1,15 @@
+<svg width="200" height="50" viewBox="0 0 200 50" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="logoGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#0077be;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#00a8cc;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Tooth icon -->
+  <path d="M25 15 C20 15, 15 18, 15 23 C15 28, 18 32, 23 35 C25 36, 27 36, 29 35 C34 32, 37 28, 37 23 C37 18, 32 15, 27 15 C26 15, 25 15, 25 15 Z" fill="url(#logoGradient)" opacity="0.9"/>
+  
+  <!-- Dentistree text -->
+  <text x="45" y="25" font-family="Arial, sans-serif" font-size="18" font-weight="bold" fill="#0077be">Dentistree</text>
+  <text x="45" y="40" font-family="Arial, sans-serif" font-size="10" fill="#00a8cc">Dental & Implant Studio</text>
+</svg>
