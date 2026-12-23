@@ -192,10 +192,18 @@
                     <div class="detail-label">✅ Status:</div>
                     <div class="detail-value" style="color: #10b981; font-weight: 700;">CONFIRMED</div>
                 </div>
+                @if($appointment->preferred_date)
+                <div class="detail-row">
+                    <div class="detail-label">📅 Date:</div>
+                    <div class="detail-value">{{ \Carbon\Carbon::parse($appointment->preferred_date)->format('M j, Y') }}</div>
+                </div>
+                @endif
+                @if($appointment->preferred_time_slot)
                 <div class="detail-row">
                     <div class="detail-label">⏰ Time:</div>
                     <div class="detail-value">{{ $appointment->preferred_time_slot }}</div>
                 </div>
+                @endif
                 <div class="detail-row">
                     <div class="detail-label">📱 Phone:</div>
                     <div class="detail-value">{{ $appointment->phone }}</div>

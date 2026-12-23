@@ -253,6 +253,59 @@ class ClinicFlowsTest extends TestCase
         $this->assertNull($appointment->action_token);
     }
 
+    public function test_confirmation_sends_exactly_one_patient_email_with_details_and_logs_failures(): void
+    {
+        Http::fake();
+        config(['sms.enabled' => false]);
+
+        $appointment = Appointment::create([
+            'first_name' => 'Kavita',
+            'last_name' => 'Nair',
+            'email' => 'kavita@example.com',
+            'phone' => '9876543215',
+            'age' => 31,
+            'gender' => 'female',
+            'preferred_date' => '2026-12-28',
+            'preferred_time_slot' => 'Morning 9:00 AM - 11:00 AM',
+            'appointment_type' => 'consultation',
+            'urgency' => 'routine',
+            'status' => 'pending',
+        ]);
+
+        $sentViews = [];
+        $renderedConfirmHtml = '';
+        Mail::shouldReceive('send')
+            ->once()
+            ->withArgs(function ($view, $data) use (&$sentViews, &$renderedConfirmHtml) {
+                $sentViews[] = $view;
+                $renderedConfirmHtml = view($view, $data)->render();
+                return $view === 'emails.patient-confirmation';
+            });
+
+        $token = $appointment->action_token;
+        $this->post(route('appointments.confirm.execute', ['appointment' => $appointment->id]), [
+            'token' => $token,
+        ])->assertRedirect(route('home') . '#appointment');
+
+        // Confirming a second time must NOT send a duplicate email (Mail::shouldReceive->once() enforces count=1)
+        $this->post(route('appointments.confirm.execute', ['appointment' => $appointment->id]), [
+            'token' => $token,
+        ])->assertRedirect(route('home') . '#appointment');
+
+        $this->assertSame(['emails.patient-confirmation'], $sentViews);
+        $this->assertStringContainsString('Kavita Nair', $renderedConfirmHtml);
+        $this->assertStringContainsString('Dec 28, 2026', $renderedConfirmHtml);
+        $this->assertStringContainsString('Morning 9:00 AM - 11:00 AM', $renderedConfirmHtml);
+        $this->assertStringContainsString('9869331061', $renderedConfirmHtml);
+
+        // Verify failure logging when mailer throws
+        Log::spy();
+        Mail::shouldReceive('send')->once()->andThrow(new \RuntimeException('SMTP down'));
+        $emailService = new EmailService();
+        $this->assertFalse($emailService->sendConfirmationToPatient($appointment));
+        Log::shouldHaveReceived('error')->withArgs(fn ($msg) => str_contains($msg, 'Failed to send patient confirmation email'));
+    }
+
     public function test_sms_service_respects_disabled_flag_and_never_logs_passwords(): void
     {
         Http::fake();
