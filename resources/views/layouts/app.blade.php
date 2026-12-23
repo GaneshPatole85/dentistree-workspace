@@ -8,7 +8,7 @@
 <title>@yield('title', 'Dentistree Dental & Implant Studio – Ghatkopar, Mumbai')</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Lora:ital,wght@0,600;1,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-<link rel="stylesheet" href="/css/home.css">
+<link rel="stylesheet" href="{{ asset('css/home.css') }}?v={{ filemtime(public_path('css/home.css')) }}">
 <style>
   .nav-logo {
     display: flex;
@@ -17,8 +17,8 @@
   }
 
   .nav-logo .logo-image {
-    max-width: 160px;
-    height: 60px;
+    max-width: 220px;
+    height: 74px;
     width: auto;
   }
 
@@ -204,8 +204,14 @@
       </div>
     </div>
     <div class="f-bottom">
-      <span>© 2026 Dentistree Dental & Implant Studio. All rights reserved.</span>
-      <span>Please bring your prescription paper every visit &nbsp;·&nbsp; <a href="{{ route('privacy-policy') }}">Privacy Policy</a></span>
+      <div class="f-bottom-left">
+        <span>© 2026 Dentistree Dental & Implant Studio. All rights reserved.</span>
+        <span class="f-bottom-note">Please bring your prescription paper every visit &nbsp;·&nbsp; <a href="{{ route('privacy-policy') }}">Privacy Policy</a></span>
+      </div>
+      <a href="https://softgridinfo.in/" target="_blank" rel="noopener" class="softgrid-credit">
+        <span>Developed by SoftGrid Info Pvt Ltd</span>
+        <img src="{{ asset('images/softgrid-logo.png') }}" alt="SoftGrid Info Pvt Ltd" class="softgrid-logo">
+      </a>
     </div>
   </div>
 </footer>

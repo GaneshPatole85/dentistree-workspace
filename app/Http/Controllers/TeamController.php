@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Appointment;
+
 class TeamController extends Controller
 {
     public function index()
     {
-        return view('ourteam');
+        $happyPatientsCount = Appointment::visitedPatientCount();
+
+        return view('ourteam', compact('happyPatientsCount'));
     }
 }

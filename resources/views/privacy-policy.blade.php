@@ -193,6 +193,12 @@ li {
     <div class="back-link">
         <a href="javascript:history.back()">← Back to Previous Page</a>
     </div>
+    <div style="text-align: center; margin-top: 24px; font-size: 13px; color: #64748b;">
+        <a href="https://softgridinfo.in/" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 8px; color: #334155; text-decoration: none; font-weight: 600;">
+            <span>Developed by SoftGrid Info Pvt Ltd</span>
+            <img src="{{ asset('images/softgrid-logo.png') }}" alt="SoftGrid Info Pvt Ltd" style="height: 20px; width: auto; display: inline-block;">
+        </a>
+    </div>
 </div>
 
 </body>

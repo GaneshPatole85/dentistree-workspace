@@ -122,7 +122,7 @@
           <div class="stat-label">Years Experience</div>
         </div>
         <div class="stat-item">
-          <div class="stat-number">5000+</div>
+          <div class="stat-number">{{ number_format($happyPatientsCount ?? 5000) }}+</div>
           <div class="stat-label">Happy Patients</div>
         </div>
         <div class="stat-item">
@@ -189,7 +189,7 @@
   <div class="container">
     <div class="join-team-content">
       <h3>Ready to Experience Exceptional Dental Care?</h3>
-      <p>Join our family of 5000+ happy patients who trust us with their smiles. Book your appointment today and experience the difference that 21+ years of expertise makes.</p>
+      <p>Join our family of {{ number_format($happyPatientsCount ?? 5000) }}+ happy patients who trust us with their smiles. Book your appointment today and experience the difference that 21+ years of expertise makes.</p>
       <div class="join-team-actions">
         <a href="{{ route('home') }}#appointment" class="btn-primary">
           <i class="fas fa-calendar-check"></i>

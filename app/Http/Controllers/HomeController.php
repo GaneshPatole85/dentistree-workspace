@@ -21,6 +21,8 @@ class HomeController extends Controller
 
     public function gallery()
     {
-        return view('gallery');
+        $happyPatientsCount = Appointment::visitedPatientCount();
+
+        return view('gallery', compact('happyPatientsCount'));
     }
 }
