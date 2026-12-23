@@ -308,6 +308,72 @@ class ClinicFlowsTest extends TestCase
         Log::shouldHaveReceived('error')->withArgs(fn ($msg) => str_contains($msg, 'Failed to send patient confirmation email'));
     }
 
+    public function test_visited_patient_count_ignores_views_and_unconfirmed_bookings_and_counts_each_visit_once(): void
+    {
+        Mail::fake();
+        Http::fake();
+        config(['sms.enabled' => false, 'notification.clinic.visited_patients_base' => 5000]);
+
+        // Page views do not change count
+        $this->get('/')->assertStatus(200)->assertSee('5,000+ Happy Patients');
+        $this->get('/')->assertStatus(200)->assertSee('5,000+ Happy Patients');
+
+        // Unconfirmed (pending) appointment cannot be marked visited and does not affect count
+        $pending = Appointment::create([
+            'first_name' => 'Asha',
+            'last_name' => 'Rao',
+            'email' => 'asha@example.com',
+            'phone' => '9876543217',
+            'age' => 40,
+            'gender' => 'female',
+            'preferred_date' => '2026-12-30',
+            'preferred_time_slot' => 'Morning 9:00 AM - 11:00 AM',
+            'appointment_type' => 'consultation',
+            'urgency' => 'routine',
+            'status' => 'pending',
+        ]);
+
+        $this->get('/')->assertSee('5,000+ Happy Patients');
+        $this->post(route('appointments.visit.execute', ['appointment' => $pending->id]), ['token' => 'invalid'])
+            ->assertStatus(403);
+
+        // Confirm appointment -> generates visit_token, count still 5,000
+        $this->post(route('appointments.confirm.execute', ['appointment' => $pending->id]), [
+            'token' => $pending->action_token,
+        ])->assertRedirect(route('home') . '#appointment');
+
+        $pending->refresh();
+        $this->assertNotEmpty($pending->visit_token);
+        $this->get('/')->assertSee('5,000+ Happy Patients');
+
+        // Unsigned visit link rejected
+        $this->get("/appointments/{$pending->id}/visit")->assertStatus(403);
+
+        // Signed GET visit preview does not increment yet
+        $visitGetUrl = URL::signedRoute('appointments.visit', [
+            'appointment' => $pending->id,
+            'token' => $pending->visit_token,
+        ]);
+        $this->get($visitGetUrl)->assertStatus(200)->assertSee('Yes, Mark Patient Visited');
+        $this->get('/')->assertSee('5,000+ Happy Patients');
+
+        // Mark visited once -> count increases by exactly 1
+        $visitToken = $pending->visit_token;
+        $this->post(route('appointments.visit.execute', ['appointment' => $pending->id]), [
+            'token' => $visitToken,
+        ])->assertRedirect(route('home'));
+
+        $this->get('/')->assertSee('5,001+ Happy Patients');
+
+        // Repeat visit attempt does NOT double-count
+        $this->post(route('appointments.visit.execute', ['appointment' => $pending->id]), [
+            'token' => $visitToken,
+        ])->assertRedirect(route('home'));
+        $this->get($visitGetUrl)->assertStatus(200)->assertSee('Appointment Already Visited');
+
+        $this->get('/')->assertSee('5,001+ Happy Patients');
+    }
+
     public function test_booking_sends_doctor_and_patient_ack_emails_and_patient_mail_failure_does_not_block_booking(): void
     {
         Http::fake();

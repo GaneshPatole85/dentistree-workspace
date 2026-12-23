@@ -12,6 +12,10 @@ return [
 
     'app_url' => env('APP_URL'),
 
+    'clinic' => [
+        'visited_patients_base' => (int) env('VISITED_PATIENTS_BASE', 5000),
+    ],
+
     'doctor' => [
         'email' => env('DOCTOR_EMAIL', env('MAIL_USERNAME', 'dentistreeimplantcentre@gmail.com')),
         'email_password' => env('MAIL_PASSWORD'),

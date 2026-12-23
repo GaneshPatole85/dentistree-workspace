@@ -10,6 +10,8 @@ use App\Services\EmailService;
 use App\Services\SMSService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 
 class AppointmentController extends Controller
 {
@@ -143,6 +145,83 @@ class AppointmentController extends Controller
         return $this->processAppointmentAction($request, $appointment, 'cancelled');
     }
 
+    /**
+     * Render scanner-safe confirmation page before marking a confirmed appointment as visited.
+     */
+    public function showVisit(Request $request, Appointment $appointment)
+    {
+        if ($appointment->status !== 'confirmed') {
+            abort(403, 'Only confirmed appointments can be marked as visited.');
+        }
+
+        if ($appointment->isVisited()) {
+            return view('appointments.action-confirm', [
+                'appointment' => $appointment,
+                'action' => 'visit',
+                'alreadyProcessed' => true,
+                'processedStatusLabel' => 'visited',
+            ]);
+        }
+
+        $token = (string) $request->query('token', '');
+        if (empty($appointment->visit_token) || !hash_equals((string) $appointment->visit_token, $token)) {
+            abort(403, 'Invalid or expired visit link.');
+        }
+
+        return view('appointments.action-confirm', [
+            'appointment' => $appointment,
+            'action' => 'visit',
+            'alreadyProcessed' => false,
+            'token' => $token,
+            'postUrl' => route('appointments.visit.execute', ['appointment' => $appointment->id]),
+        ]);
+    }
+
+    /**
+     * Mark a confirmed appointment as visited (single-use, idempotent).
+     */
+    public function markVisited(Request $request, Appointment $appointment)
+    {
+        $token = (string) $request->input('token', '');
+
+        $outcome = DB::transaction(function () use ($appointment, $token) {
+            $locked = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== 'confirmed') {
+                return ['state' => 'not_confirmed', 'appointment' => $locked];
+            }
+
+            if ($locked->isVisited()) {
+                return ['state' => 'already_visited', 'appointment' => $locked];
+            }
+
+            if (empty($locked->visit_token) || !hash_equals((string) $locked->visit_token, $token)) {
+                return ['state' => 'invalid_token', 'appointment' => $locked];
+            }
+
+            $locked->update([
+                'visited_at' => now(),
+                'visit_token' => null,
+            ]);
+
+            return ['state' => 'updated', 'appointment' => $locked->fresh()];
+        });
+
+        if ($outcome['state'] === 'not_confirmed') {
+            abort(403, 'Only confirmed appointments can be marked as visited.');
+        }
+
+        if ($outcome['state'] === 'invalid_token') {
+            abort(403, 'Invalid or expired visit token.');
+        }
+
+        $msg = $outcome['state'] === 'already_visited'
+            ? "Appointment #{$outcome['appointment']->id} was already marked as visited."
+            : "Appointment #{$outcome['appointment']->id} marked as visited! Happy Patients count updated.";
+
+        return redirect()->route('home')->with('success', $msg);
+    }
+
     private function renderActionConfirmationPage(Request $request, Appointment $appointment, string $action)
     {
         if ($appointment->status !== 'pending') {
@@ -189,11 +268,15 @@ class AppointmentController extends Controller
                 }
 
                 $timestampField = $targetStatus === 'confirmed' ? 'confirmed_at' : 'cancelled_at';
-                $locked->update([
+                $updateData = [
                     'status' => $targetStatus,
                     $timestampField => now(),
                     'action_token' => null,
-                ]);
+                ];
+                if ($targetStatus === 'confirmed') {
+                    $updateData['visit_token'] = Str::random(64);
+                }
+                $locked->update($updateData);
 
                 return ['state' => 'updated', 'appointment' => $locked->fresh()];
             });
@@ -220,15 +303,21 @@ class AppointmentController extends Controller
             $this->emailService->sendConfirmationToPatient($updated);
             $this->smsService->sendConfirmationToPatient($updated);
             Log::info("Appointment {$updated->id} confirmed by doctor");
-            $msg = 'Appointment confirmed successfully! Patient has been notified.';
-        } else {
-            $this->emailService->sendCancellationToPatient($updated);
-            Log::info("Appointment {$updated->id} cancelled by doctor");
-            $msg = 'Appointment cancelled successfully! Patient has been notified.';
+            $visitUrl = URL::signedRoute('appointments.visit', [
+                'appointment' => $updated->id,
+                'token' => $updated->visit_token,
+            ]);
+            return redirect()->route('home')
+                ->with('success', 'Appointment confirmed successfully! Patient has been notified.')
+                ->with('visitUrl', $visitUrl)
+                ->withFragment('appointment');
         }
 
+        $this->emailService->sendCancellationToPatient($updated);
+        Log::info("Appointment {$updated->id} cancelled by doctor");
+
         return redirect()->route('home')
-            ->with('success', $msg)
+            ->with('success', 'Appointment cancelled successfully! Patient has been notified.')
             ->withFragment('appointment');
     }
 }

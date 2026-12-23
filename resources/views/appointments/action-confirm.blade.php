@@ -9,10 +9,10 @@
       @if(!empty($alreadyProcessed))
         <div style="text-align: center;">
           <div style="font-size: 40px; margin-bottom: 12px;">ℹ️</div>
-          <h2 style="color: #0b3d91; margin-bottom: 10px;">Appointment Already {{ ucfirst($appointment->status) }}</h2>
+          <h2 style="color: #0b3d91; margin-bottom: 10px;">Appointment Already {{ ucfirst($processedStatusLabel ?? $appointment->status) }}</h2>
           <p style="color: #475569; line-height: 1.6; margin-bottom: 24px;">
             Appointment <strong>#{{ $appointment->id }}</strong> for <strong>{{ $appointment->first_name }} {{ $appointment->last_name }}</strong>
-            has already been marked as <strong>{{ strtoupper($appointment->status) }}</strong>. No duplicate notification was sent.
+            has already been marked as <strong>{{ strtoupper($processedStatusLabel ?? $appointment->status) }}</strong>. No duplicate update or notification was sent.
           </p>
           <a href="{{ route('home') }}" class="btn-primary" style="display: inline-block; padding: 12px 24px; border-radius: 8px; text-decoration: none;">
             Return to Home
@@ -20,8 +20,25 @@
         </div>
       @else
         <div style="text-align: center; margin-bottom: 24px;">
-          <h2 style="color: {{ $action === 'confirm' ? '#059669' : '#dc2626' }}; margin-bottom: 8px;">
-            {{ $action === 'confirm' ? 'Confirm Appointment Request?' : 'Cancel Appointment Request?' }}
+          @php
+            $actionTitle = match ($action) {
+                'confirm' => 'Confirm Appointment Request?',
+                'visit' => 'Mark Patient as Visited?',
+                default => 'Cancel Appointment Request?',
+            };
+            $actionColor = match ($action) {
+                'confirm' => '#059669',
+                'visit' => '#1a5dc8',
+                default => '#dc2626',
+            };
+            $actionBtnText = match ($action) {
+                'confirm' => 'Yes, Confirm Appointment',
+                'visit' => 'Yes, Mark Patient Visited',
+                default => 'Yes, Cancel Appointment',
+            };
+          @endphp
+          <h2 style="color: {{ $actionColor }}; margin-bottom: 8px;">
+            {{ $actionTitle }}
           </h2>
           <p style="color: #475569;">Please review the patient details below and click the button to finalize.</p>
         </div>
@@ -47,8 +64,8 @@
         <form method="POST" action="{{ $postUrl }}" style="text-align: center;">
           @csrf
           <input type="hidden" name="token" value="{{ $token }}">
-          <button type="submit" style="background: {{ $action === 'confirm' ? '#059669' : '#dc2626' }}; color: #ffffff; border: none; padding: 14px 28px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer;">
-            {{ $action === 'confirm' ? 'Yes, Confirm Appointment' : 'Yes, Cancel Appointment' }}
+          <button type="submit" style="background: {{ $actionColor }}; color: #ffffff; border: none; padding: 14px 28px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer;">
+            {{ $actionBtnText }}
           </button>
         </form>
       @endif

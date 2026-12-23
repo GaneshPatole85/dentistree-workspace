@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class Appointment extends Model
@@ -37,8 +38,10 @@ class Appointment extends Model
         // System fields
         'status',
         'action_token',
+        'visit_token',
         'confirmed_at',
         'cancelled_at',
+        'visited_at',
     ];
 
     protected $casts = [
@@ -46,6 +49,7 @@ class Appointment extends Model
         'agreed_to_contact' => 'boolean',
         'confirmed_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'visited_at' => 'datetime',
     ];
 
     public function getFullNameAttribute()
@@ -66,6 +70,31 @@ class Appointment extends Model
     public function isCancelled()
     {
         return $this->status === 'cancelled';
+    }
+
+    public function isVisited(): bool
+    {
+        return $this->status === 'confirmed' && $this->visited_at !== null;
+    }
+
+    public function scopeVisited($query)
+    {
+        return $query->where('status', 'confirmed')->whereNotNull('visited_at');
+    }
+
+    public static function visitedPatientCount(): int
+    {
+        $base = (int) config('notification.clinic.visited_patients_base', 5000);
+
+        try {
+            if (!Schema::hasTable('appointments') || !Schema::hasColumn('appointments', 'visited_at')) {
+                return $base;
+            }
+
+            return $base + static::visited()->count();
+        } catch (\Throwable $e) {
+            return $base;
+        }
     }
 
     public function getStatusBadgeAttribute()

@@ -53,3 +53,10 @@ Route::get('/appointments/{appointment}/cancel', [AppointmentController::class, 
 Route::post('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])
     ->middleware('throttle:20,1')
     ->name('appointments.cancel.execute');
+
+Route::get('/appointments/{appointment}/visit', [AppointmentController::class, 'showVisit'])
+    ->middleware('signed')
+    ->name('appointments.visit');
+Route::post('/appointments/{appointment}/visit', [AppointmentController::class, 'markVisited'])
+    ->middleware('throttle:20,1')
+    ->name('appointments.visit.execute');
