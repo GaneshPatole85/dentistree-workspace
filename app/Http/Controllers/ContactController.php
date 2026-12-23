@@ -58,8 +58,10 @@ class ContactController extends Controller
                 'status' => 'pending'
             ]);
 
-            // Send appointment notifications
-            $this->notificationService->sendAppointmentNotification($appointment);
+            $notificationService = $this->notificationService;
+            dispatch(function () use ($appointment, $notificationService) {
+                $notificationService->sendAppointmentNotification($appointment);
+            })->afterResponse();
 
             return redirect()->route('contact')
                 ->with('success', 'Appointment request submitted successfully! We will contact you shortly to confirm your appointment.');

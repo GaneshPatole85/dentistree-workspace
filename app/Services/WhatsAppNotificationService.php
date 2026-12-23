@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Appointment;
+use App\Support\PhoneFormatter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
 
@@ -115,27 +116,7 @@ class WhatsAppNotificationService
      */
     private function formatPhoneNumber($phone): string
     {
-        // Remove all non-numeric characters
-        $phone = preg_replace('/[^0-9]/', '', $phone);
-        
-        // If number starts with 0 and has 11 digits (like 08080326969), remove the 0 and add 91
-        if (strlen($phone) == 11 && substr($phone, 0, 1) == '0') {
-            $phone = '91' . substr($phone, 1);
-        }
-        // If number has 10 digits, assume Indian number and add 91
-        elseif (strlen($phone) == 10) {
-            $phone = '91' . $phone;
-        }
-        // If number starts with 91 but no +, keep as is
-        elseif (strlen($phone) == 12 && substr($phone, 0, 2) == '91') {
-            $phone = $phone;
-        }
-        // If number has + at the beginning, remove it
-        elseif (substr($phone, 0, 1) == '+') {
-            $phone = substr($phone, 1);
-        }
-        
-        return $phone;
+        return PhoneFormatter::normalize($phone);
     }
 
     /**

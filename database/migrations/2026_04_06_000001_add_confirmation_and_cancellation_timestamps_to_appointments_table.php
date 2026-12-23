@@ -6,25 +6,31 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    public function up()
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
     {
         Schema::table('appointments', function (Blueprint $table) {
-            if (!Schema::hasColumn('appointments', 'status')) {
-                $table->enum('status', ['pending', 'confirmed', 'cancelled'])->default('pending')->after('message');
-            }
             if (!Schema::hasColumn('appointments', 'confirmed_at')) {
                 $table->timestamp('confirmed_at')->nullable()->after('status');
             }
-            if (!Schema::hasColumn('appointments', 'doctor_notes')) {
-                $table->text('doctor_notes')->nullable()->after('confirmed_at');
+            if (!Schema::hasColumn('appointments', 'cancelled_at')) {
+                $table->timestamp('cancelled_at')->nullable()->after('confirmed_at');
             }
         });
     }
 
-    public function down()
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
     {
         Schema::table('appointments', function (Blueprint $table) {
-            $table->dropColumn(['status', 'confirmed_at', 'doctor_notes']);
+            $columns = array_filter(['confirmed_at', 'cancelled_at'], fn ($col) => Schema::hasColumn('appointments', $col));
+            if (!empty($columns)) {
+                $table->dropColumn($columns);
+            }
         });
     }
 };

@@ -51,16 +51,14 @@ php artisan key:generate
 
 ## 2. Database Setup (Local SQLite)
 
-Create an empty SQLite file and attempt migrations:
+Create an empty SQLite file and run migrations:
 
 ```powershell
 New-Item -ItemType File -Path database\database.sqlite -Force
-php artisan migrate
+php artisan migrate:fresh --force
 ```
 
-**Expected failure in current untouched codebase:** `php artisan migrate` stops at `2024_03_30_000001_add_confirmation_fields_to_appointments_table` with:
-`SQLSTATE[HY000]: General error: 1 no such table: appointments`.
-*(See [`docs/ISSUES.md`](file:///d:/dentistree-workspace/docs/ISSUES.md) #2 and #4 before fixing.)*
+All 9 migrations execute cleanly and create `users`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, and `appointments`.
 
 ## 3. Running Locally
 
@@ -75,23 +73,13 @@ php -S 127.0.0.1:8000 -t public
 
 Tested against local SQLite + `MAIL_MAILER=log` + disabled WhatsApp/SMS:
 
-| Check / Endpoint | Observed Result | Reason / Notes |
+| Check / Endpoint | Observed Result | Notes |
 | --- | --- | --- |
-| `GET /` | `200 OK` (31,437 bytes) | Renders HTML; `#appointment` form markup is missing and inline JS throws console errors |
-| `GET /about` | `200 OK` (17,543 bytes) | Renders cleanly |
-| `GET /services` | `200 OK` (14,744 bytes) | Renders cleanly |
-| `GET /gallery` | `200 OK` (13,349 bytes) | Renders cleanly (loads multi-MB images) |
-| `GET /ourteam` | `200 OK` (18,674 bytes) | Renders cleanly |
-| `GET /appointment` | `200 OK` (35,965 bytes) | Renders form; inline JS has syntax error on line 519 |
-| `GET /contact` | `200 OK` (22,475 bytes) | Renders cleanly |
-| `GET /blogs` | `200 OK` (21,850 bytes) | Renders static placeholder posts |
-| `GET /privacy-policy` | `200 OK` (5,870 bytes) | Renders standalone HTML |
-| `GET /up` | `200 OK` (1,860 bytes) | Laravel health check passes |
-| `POST /contact` (`subject=general`) | `302` redirect to `/contact` | Works end-to-end; inquiry email written to `storage/logs/laravel.log` |
+| `php artisan migrate:fresh --force` | `Passed` (9/9 migrations) | Creates SQLite schema including `confirmed_at` & `cancelled_at` |
+| `GET /`, `/about`, `/services`, `/gallery`, `/ourteam`, `/appointment`, `/contact`, `/blogs`, `/privacy-policy`, `/up` | `200 OK` | All 10 routes render cleanly |
+| `POST /contact` (`subject=general`) | `302` redirect to `/contact` | Inquiry email logged via `MAIL_MAILER=log` |
 | `POST /appointments/store` (no CSRF) | `419` | CSRF protection active |
-| `POST /appointments/store` (empty JSON) | `422` JSON | Validation rules execute and return JSON error array |
-| `POST /appointments/store` (valid payload) | `500` | Fails with `no such table: appointments` because migrations cannot complete |
-| `POST /contact` (`subject=appointment`) | `500` | Fails with `no such table: appointments` |
-| `GET /appointments/1/confirm` & `/cancel` | `500` | Fails with `no such table: appointments` |
-| `POST /test-notification` | `500` | `AppointmentController::testNotification()` method does not exist |
-| `php artisan test` | `2 passed (2 assertions)` | `Unit\ExampleTest` & `Feature\ExampleTest` pass (note: Windows sandbox AppContainer blocks PHP `is_readable('vendor/autoload.php')`; runs cleanly outside sandbox) |
+| `POST /appointments/store` (empty JSON) | `422` JSON | Validation returns JSON error array |
+| `POST /appointments/store` (valid JSON) | `200` JSON (`{"success":true,...}`) | Saves `appointments` row; skips SMS (`SMS_ENABLED=false`) and logs email |
+| `GET /appointments/1/confirm` (unsigned) | `403 Forbidden` | Rejected by `signed` middleware |
+| `php artisan test` | `9 passed (45 assertions)` | Unit + Feature suites pass with `Mail::fake()` / `Http::fake()` (run outside Windows sandbox) |

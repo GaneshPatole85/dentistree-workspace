@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Appointment;
+use App\Support\PhoneFormatter;
 use Illuminate\Support\Facades\Log;
 use App\Services\EmailService;
 use App\Services\WhatsAppNotificationService;
@@ -17,56 +18,29 @@ class DoctorNotificationService
     private $whatsappService;
     private $smsService;
 
-    public function __construct(EmailService $emailService)
-    {
-        // Use new notification config with direct fallbacks
+    public function __construct(
+        EmailService $emailService,
+        ?WhatsAppNotificationService $whatsappService = null,
+        ?SMSService $smsService = null
+    ) {
         $this->doctorEmail = config('notification.doctor.email', 'dentistreeimplantcentre@gmail.com');
         $this->doctorPhone = $this->formatPhoneNumber(config('notification.doctor.phone', '+91 9869331061'));
         $this->doctorPhone2 = $this->formatPhoneNumber(config('notification.doctor.phone_2', '+91 9967967977'));
-        
-        // Initialize Email Service
+
         $this->emailService = $emailService;
-        $this->whatsappService = new WhatsAppNotificationService();
-        $this->smsService = new SMSService();
-        
-        
-        // Log configuration for debugging
-        Log::info('Notification Service initialized with:');
-        Log::info('Doctor Email: ' . $this->doctorEmail);
-        Log::info('Doctor Phone: ' . $this->doctorPhone);
-        Log::info('Doctor Phone 2: ' . $this->doctorPhone2);
-        Log::info('MAIL_USERNAME: ' . env('MAIL_USERNAME', 'NOT_SET'));
-        Log::info('MAIL_MAILER: ' . env('MAIL_MAILER', 'NOT_SET'));
-        Log::info('MAIL_PASSWORD: ' . (env('MAIL_PASSWORD') ? '***SET***' : 'NOT_SET'));
+        $this->whatsappService = $whatsappService ?? new WhatsAppNotificationService();
+        $this->smsService = $smsService ?? new SMSService();
+
+        Log::info('Notification Service initialized', [
+            'doctor_email' => $this->doctorEmail,
+            'mail_default' => config('mail.default'),
+            'sms_enabled' => config('sms.enabled'),
+        ]);
     }
 
-    /**
-     * Format phone number for WhatsApp API
-     * Ensures international format without spaces or special characters
-     */
     private function formatPhoneNumber($phone)
     {
-        // Remove all non-numeric characters
-        $phone = preg_replace('/[^0-9]/', '', $phone);
-        
-        // If number starts with 0 and has 11 digits (like 08080326969), remove the 0 and add 91
-        if (strlen($phone) == 11 && substr($phone, 0, 1) == '0') {
-            $phone = '91' . substr($phone, 1);
-        }
-        // If number has 10 digits, assume Indian number and add 91
-        elseif (strlen($phone) == 10) {
-            $phone = '91' . $phone;
-        }
-        // If number starts with 91 but no +, keep as is
-        elseif (strlen($phone) == 12 && substr($phone, 0, 2) == '91') {
-            $phone = $phone; // Already in correct format for Whapi.Cloud
-        }
-        // If number has + at the beginning, remove it
-        elseif (substr($phone, 0, 1) == '+') {
-            $phone = substr($phone, 1);
-        }
-        
-        return $phone;
+        return PhoneFormatter::normalize($phone);
     }
 
     public function sendAppointmentNotification($appointment)

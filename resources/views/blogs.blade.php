@@ -289,7 +289,7 @@
             </button>
           </div>
         </form>
-        <p class="newsletter-note">
+        <p class="newsletter-note" id="newsletterNote">
           <i class="fas fa-lock"></i>
           We respect your privacy. Unsubscribe at any time.
         </p>
@@ -297,5 +297,16 @@
     </div>
   </div>
 </section>
+
+<script>
+document.querySelector('.newsletter-form')?.addEventListener('submit', function(e) {
+  e.preventDefault();
+  const note = document.getElementById('newsletterNote');
+  if (note) {
+    note.textContent = 'Thank you for your interest! For dental updates or appointments, please use our Contact page.';
+  }
+  this.reset();
+});
+</script>
 
 @endsection

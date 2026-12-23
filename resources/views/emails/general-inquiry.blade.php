@@ -112,7 +112,7 @@
             
             <div class="detail-row">
                 <span class="detail-label">Date:</span>
-                <span>{{ now()->format('l, F j, Y \a\t g:i A') }}</span>
+                <span>{{ now()->setTimezone('Asia/Kolkata')->format('l, F j, Y \a\t g:i A') }} IST</span>
             </div>
         </div>
         

@@ -22,20 +22,27 @@ use App\Http\Controllers\PrivacyPolicyController;
 */
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
-Route::post('/appointments/store', [AppointmentController::class, 'store'])->name('appointments.store');
-Route::post('/test-notification', [AppointmentController::class, 'testNotification'])->name('test.notification');
+Route::post('/appointments/store', [AppointmentController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('appointments.store');
 
 // Static Pages
 Route::get('/about', [AboutController::class, 'index'])->name('about');
 Route::get('/services', [ServicesController::class, 'index'])->name('services');
 Route::get('/appointment', [HomeController::class, 'appointment'])->name('appointment');
 Route::get('/contact', [ContactController::class, 'index'])->name('contact');
-Route::post('/contact', [ContactController::class, 'store'])->name('contact.store');
+Route::post('/contact', [ContactController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('contact.store');
 Route::get('/blogs', [BlogController::class, 'index'])->name('blogs');
 Route::get('/ourteam', [TeamController::class, 'index'])->name('ourteam');
 Route::get('/gallery', [HomeController::class, 'gallery'])->name('gallery');
 Route::get('/privacy-policy', [PrivacyPolicyController::class, 'index'])->name('privacy-policy');
 
-// Appointment Actions (from email links)
-Route::get('/appointments/{appointment}/confirm', [AppointmentController::class, 'confirm'])->name('appointments.confirm');
-Route::get('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])->name('appointments.cancel');
+// Appointment Actions (signed links from doctor notification email)
+Route::get('/appointments/{appointment}/confirm', [AppointmentController::class, 'confirm'])
+    ->middleware('signed')
+    ->name('appointments.confirm');
+Route::get('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])
+    ->middleware('signed')
+    ->name('appointments.cancel');

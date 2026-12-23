@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Appointment;
+use App\Support\PhoneFormatter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
 
@@ -14,15 +15,17 @@ class SMSService
     private $apiKey;
     private $senderId;
     private $route;
+    private $enabled;
 
     public function __construct()
     {
-        $this->apiUrl = env('SMS_URL', 'http://sms.designhost.in/api/mt/SendSMS');
-        $this->username = env('SMS_USERNAME');
-        $this->password = env('SMS_PASSWORD');
-        $this->apiKey = env('SMS_API_KEY');
-        $this->senderId = env('SMS_SENDER_ID', 'MSGSMS');
-        $this->route = env('SMS_ROUTE', 'Default1');
+        $this->apiUrl = config('sms.providers.designhost.api_url', 'http://sms.designhost.in/api/mt/SendSMS');
+        $this->username = config('sms.providers.designhost.username');
+        $this->password = config('sms.providers.designhost.password');
+        $this->apiKey = config('sms.providers.designhost.api_key');
+        $this->senderId = config('sms.providers.designhost.sender_id', 'MSGSMS');
+        $this->route = config('sms.providers.designhost.route', 'Default1');
+        $this->enabled = filter_var(config('sms.enabled', true), FILTER_VALIDATE_BOOLEAN);
     }
 
     /**
@@ -111,6 +114,11 @@ class SMSService
      */
     private function sendSMS($phoneNumber, $message)
     {
+        if (!$this->enabled) {
+            Log::info("SMS disabled (SMS_ENABLED=false) - skipping SMS to {$phoneNumber}");
+            return false;
+        }
+
         if (!$this->isConfigured()) {
             Log::warning('SMS service not properly configured');
             return false;
@@ -129,15 +137,13 @@ class SMSService
         ];
 
         try {
-            Log::info("Sending SMS to: {$phoneNumber}");
-            Log::info("Message: {$message}");
+            $maskedParams = $params;
+            $maskedParams['password'] = '***MASKED***';
 
-            // Use POST request with proper form data
+            Log::info("Sending SMS to: {$phoneNumber}");
             Log::info("SMS API URL: {$this->apiUrl}");
-            Log::info("SMS Username: " . $this->username);
-            Log::info("SMS Password: " . $this->password);
-            Log::info("SMS Params: " . json_encode($params));
-            
+            Log::info("SMS Params: " . json_encode($maskedParams));
+
             $response = Http::asForm()->post($this->apiUrl, $params);
 
             if ($response->successful()) {
@@ -207,19 +213,19 @@ class SMSService
     private function getDoctorPhoneNumbers()
     {
         $phones = [];
-        
-        $phone1 = env('DOCTOR_PHONE', '+919869331061');
-        $phone2 = env('DOCTOR_PHONE_2', '+919967967977');
-        
+
+        $phone1 = config('notification.doctor.phone');
+        $phone2 = config('notification.doctor.phone_2');
+
         if ($phone1) {
             $phones[] = $this->formatPhoneNumber($phone1);
         }
-        
+
         if ($phone2) {
             $phones[] = $this->formatPhoneNumber($phone2);
         }
-        
-        return $phones;
+
+        return array_values(array_filter(array_unique($phones)));
     }
 
     /**
@@ -227,27 +233,7 @@ class SMSService
      */
     private function formatPhoneNumber($phone)
     {
-        // Remove all non-numeric characters
-        $phone = preg_replace('/[^0-9]/', '', $phone);
-        
-        // If number starts with 0 and has 11 digits, remove the 0 and add 91
-        if (strlen($phone) == 11 && substr($phone, 0, 1) == '0') {
-            $phone = '91' . substr($phone, 1);
-        }
-        // If number has 10 digits, assume Indian number and add 91
-        elseif (strlen($phone) == 10) {
-            $phone = '91' . $phone;
-        }
-        // If number starts with 91 but no +, keep as is
-        elseif (strlen($phone) == 12 && substr($phone, 0, 2) == '91') {
-            $phone = $phone;
-        }
-        // If number has + at the beginning, remove it
-        elseif (substr($phone, 0, 1) == '+') {
-            $phone = substr($phone, 1);
-        }
-        
-        return $phone;
+        return PhoneFormatter::normalize($phone);
     }
 
     /**
@@ -255,8 +241,9 @@ class SMSService
      */
     private function isConfigured()
     {
-        return !empty($this->username) && 
-               !empty($this->password) && 
+        return $this->enabled &&
+               !empty($this->username) &&
+               !empty($this->password) &&
                !empty($this->senderId);
     }
 }

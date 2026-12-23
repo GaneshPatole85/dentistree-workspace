@@ -12,15 +12,16 @@
 | 1 | `0001_01_01_000000_create_users_table.php` | Creates `users`, `password_reset_tokens`, `sessions` | Runs cleanly |
 | 2 | `0001_01_01_000001_create_cache_table.php` | Creates `cache`, `cache_locks` | Runs cleanly |
 | 3 | `0001_01_01_000002_create_jobs_table.php` | Creates `jobs`, `job_batches`, `failed_jobs` | Runs cleanly |
-| 4 | `2024_03_30_000001_add_confirmation_fields_to_appointments_table.php` | Alters `appointments` to add `status`, `confirmed_at`, `doctor_notes` (if missing) | **FAILS on fresh DB:** `2024_` sorts before `2026_03_26_` (`create_appointments_table`) |
-| 5 | `2026_03_26_054422_create_appointments_table.php` | Creates `appointments` (`id`, `first_name`, `last_name`, `email`, `phone`, `preferred_time_slot`, `message`, `agreed_to_contact`, `status`, timestamps) | Never reached on fresh `migrate` due to #4 |
-| 6 | `2026_03_31_082300_add_confirmed_at_to_appointments.php` | Adds `confirmed_at` after `status` | Duplicate of #4 without `hasColumn` guard |
-| 7 | `2026_04_04_104219_add_missing_fields_to_appointments_table.php` | Adds `age`, `gender`, `preferred_date`, `appointment_type`, `urgency`, `medical_history`, `previous_dental_work`, `chief_complaint`, `referral_source`, `previous_visit` | Depends on #5 |
-| 8 | `2026_04_05_105100_clean_appointments_table.php` | Drops `message`, renames `chief_complaint` -> `message`, drops `medical_history`, `previous_dental_work`, `referral_source`, `previous_visit`, `confirmed_at`, `doctor_notes` | Drops `confirmed_at` still used by `AppointmentController@confirm` and email templates |
+| 4 | `2026_03_26_054422_create_appointments_table.php` | Creates `appointments` (`id`, `first_name`, `last_name`, `email`, `phone`, `preferred_time_slot`, `message`, `agreed_to_contact`, `status`, timestamps) | Runs cleanly |
+| 5 | `2026_03_27_000001_add_confirmation_fields_to_appointments_table.php` | Alters `appointments` to add `status`, `confirmed_at`, `doctor_notes` (guarded with `hasColumn`) | Runs cleanly (renamed from `2024_03_30_000001`) |
+| 6 | `2026_03_31_082300_add_confirmed_at_to_appointments.php` | Adds `confirmed_at` after `status` (guarded with `hasColumn`) | Runs cleanly |
+| 7 | `2026_04_04_104219_add_missing_fields_to_appointments_table.php` | Adds `age`, `gender`, `preferred_date`, `appointment_type`, `urgency`, `medical_history`, `previous_dental_work`, `chief_complaint`, `referral_source`, `previous_visit` | Runs cleanly |
+| 8 | `2026_04_05_105100_clean_appointments_table.php` | Drops `message`, renames `chief_complaint` -> `message`, drops `medical_history`, `previous_dental_work`, `referral_source`, `previous_visit`, `confirmed_at`, `doctor_notes` | Runs cleanly |
+| 9 | `2026_04_06_000001_add_confirmation_and_cancellation_timestamps_to_appointments_table.php` | Adds `confirmed_at` and `cancelled_at` (`timestamp()->nullable()`) with `hasColumn` guards | Runs cleanly |
 
 ## Tables
 
-### `appointments` (Effective Schema After Migration #8)
+### `appointments` (Effective Schema After Migration #9)
 
 | Column | Type | Nullable / Default | Notes |
 | --- | --- | --- | --- |
@@ -32,6 +33,8 @@
 | `preferred_time_slot` | `string` | `nullable` | Set to `null` from `/contact` |
 | `agreed_to_contact` | `boolean` | default `false` | |
 | `status` | `enum('pending','confirmed','cancelled')` | default `'pending'` | |
+| `confirmed_at` | `timestamp` | `nullable` | Set by `AppointmentController@confirm` |
+| `cancelled_at` | `timestamp` | `nullable` | Set by `AppointmentController@cancel` |
 | `age` | `integer` | `nullable` | Set to `null` from `/contact` |
 | `gender` | `enum('male','female','other')` | `nullable` | Set to `null` from `/contact` |
 | `preferred_date` | `date` | `nullable` | Set to `null` from `/contact` |
@@ -39,8 +42,6 @@
 | `urgency` | `enum('routine','urgent','emergency')` | `nullable` | Set to `'routine'` from `/contact` |
 | `message` | `text` | `nullable` | Renamed from `chief_complaint` in migration #8 |
 | `created_at`, `updated_at` | `timestamp` | `nullable` | Managed by Eloquent |
-
-> **Critical Mismatch:** `confirmed_at` (dropped in migration #8) and `cancelled_at` (never created in any migration) are written by [`AppointmentController::confirm()`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php#L123) and [`cancel()`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php#L154), and `confirmed_at` is read in [`patient-confirmation.blade.php`](file:///d:/dentistree-workspace/resources/views/emails/patient-confirmation.blade.php#L209).
 
 ### Framework Tables (`0001_01_01_*`)
 
@@ -57,8 +58,7 @@ There are **no foreign key constraints** or Eloquent model relationships (`hasMa
 ## Models & Seeders
 
 - [`App\Models\Appointment`](file:///d:/dentistree-workspace/app/Models/Appointment.php):
-  - `$fillable` still includes dropped columns (`medical_history`, `previous_dental_work`, `referral_source`, `previous_visit`, `confirmed_at`, `doctor_notes`).
-  - `$casts` casts `confirmed_at` to `datetime`.
+  - `$fillable` and `$casts` are aligned with all columns in `appointments` (including `preferred_date`, `agreed_to_contact`, `confirmed_at`, `cancelled_at`).
   - Accessors/helpers: `getFullNameAttribute()`, `isPending()`, `isConfirmed()`, `isCancelled()`, `getStatusBadgeAttribute()`.
 - [`App\Models\User`](file:///d:/dentistree-workspace/app/Models/User.php): Standard Laravel `Authenticatable` model; unused in routes/controllers.
 - [`DatabaseSeeder`](file:///d:/dentistree-workspace/database/seeders/DatabaseSeeder.php): Seeds one test user (`test@example.com`) via `UserFactory` (password `'password'`).

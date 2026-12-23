@@ -13,7 +13,7 @@ return [
     'app_url' => env('APP_URL', 'http://localhost:8000'),
 
     'doctor' => [
-        'email' => env('MAIL_USERNAME', 'dentistreeimplantcentre@gmail.com'),
+        'email' => env('DOCTOR_EMAIL', env('MAIL_USERNAME', 'dentistreeimplantcentre@gmail.com')),
         'email_password' => env('MAIL_PASSWORD'),
         'phone' => env('DOCTOR_PHONE', '+91 9869331061'),
         'phone_2' => env('DOCTOR_PHONE_2', '+91 9967967977'),

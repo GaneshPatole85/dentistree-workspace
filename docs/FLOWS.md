@@ -14,8 +14,8 @@ sequenceDiagram
     Ctrl-->>Visitor: 200 HTML (static Blade view + public/images/* + CDN fonts/icons)
 ```
 
-- **Note on `/` (`home.blade.php`):** The `#appointment` section is empty (`<div class="appt-wrap"></div>`), while inline JS tries to access `.slide`, `.dot`, and `#homeAppointmentForm`, causing browser console `TypeError`s.
-- **Note on `/blogs` (`blogs.blade.php`):** Article links point to `#` and the newsletter `<form>` has no backend handler.
+- **Note on `/` (`home.blade.php`):** `#appointment` renders a clean call-to-action card linking directly to `/appointment` and `/contact` (dead JS referencing removed `.slide`, `.dot`, and `#homeAppointmentForm` was removed).
+- **Note on `/blogs` (`blogs.blade.php`):** Article links point to `#`; the newsletter `<form>` handles submit client-side with an inline confirmation note (no backend newsletter table exists).
 
 ---
 
@@ -33,7 +33,7 @@ sequenceDiagram
     participant SMS as SMSService (sms.designhost.in)
 
     Patient->>Browser: Fill personal + appointment fields & submit
-    Note over Browser: JS submit handler has syntax error (L519); falls back to standard POST if unparsed
+    Note over Browser: Inline JS validates fields & submits via fetch() JSON
     Browser->>Ctrl: POST /appointments/store (+ CSRF token)
     Ctrl->>Ctrl: Validate 11 fields
     alt Validation fails
@@ -44,7 +44,7 @@ sequenceDiagram
         Note over Ctrl,Notify: Runs after HTTP response flush
         Ctrl->>Notify: dispatch()->afterResponse()
         par Doctor Alerts
-            Notify->>Mail: sendAppointmentRequestToDoctor (includes Confirm/Cancel URLs)
+            Notify->>Mail: sendAppointmentRequestToDoctor (includes signed Confirm/Cancel URLs)
             Notify->>WA: sendAppointmentToDoctor (2 clinic numbers)
             Notify->>SMS: sendAppointmentToDoctor (2 clinic numbers)
         and Patient Alerts
@@ -55,10 +55,7 @@ sequenceDiagram
     end
 ```
 
-- **Known Breaks:**
-  1. `appointment.blade.php` line 519 leaves `addEventListener('submit', ...)` unclosed, breaking AJAX + blur validation.
-  2. `EmailService::generateActionUrl()` hardcodes `http://localhost:8000` for Confirm/Cancel links in doctor emails.
-  3. On a fresh local DB, `appointments` table does not exist until migration ordering is fixed.
+All booking, confirmation, cancellation, and contact flows are verified by `tests/Feature/ClinicFlowsTest.php` and local HTTP probes.
 
 ---
 
@@ -70,13 +67,13 @@ flowchart TD
     Validate -->|Invalid| BackErr["302 redirect /contact with $errors"]
     Validate -->|Valid| Branch{"subject in appointment, consultation, emergency?"}
     Branch -->|Yes| CreateAppt["Split name; Appointment::create (age/gender/date/slot = null, status='pending')"]
-    CreateAppt --> SyncNotify["Synchronously run DoctorNotificationService (Email + WA + SMS to doctor & patient)"]
+    CreateAppt --> SyncNotify["afterResponse(): DoctorNotificationService (Email + WA + SMS to doctor & patient)"]
     SyncNotify --> RedirectAppt["302 redirect /contact (appointment success flash)"]
     Branch -->|No: general or feedback| GenEmail["EmailService::sendGeneralInquiry() -> doctor email"]
     GenEmail --> RedirectGen["302 redirect /contact (message success flash)"]
 ```
 
-- **Known Edge Case:** `email` is `nullable` in `ContactController@store`. If a visitor submits an appointment-related contact form without an email, patient email notifications inside `DoctorNotificationService` attempt to send to `null` and catch an exception.
+- When `email` is `null` on an appointment-related contact submission, `EmailService` safely skips sending the patient email without throwing an exception.
 
 ---
 
@@ -84,25 +81,24 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor Actor as Doctor (or any unauthenticated HTTP client)
-    participant Route as GET /appointments/{id}/confirm or /cancel
+    actor Actor as Doctor (Signed Email Link)
+    participant Route as GET /appointments/{id}/confirm or /cancel (signed)
     participant Ctrl as AppointmentController
     participant DB as appointments table
     participant Mail as EmailService
     participant SMS as SMSService
 
-    Actor->>Route: GET /appointments/{id}/confirm (or /cancel)
-    Route->>Ctrl: Route-model binding loads Appointment
-    Ctrl->>DB: Update status + confirmed_at (or cancelled_at)
-    Note over DB: FAILS on current schema: confirmed_at dropped, cancelled_at never existed
-    alt DB Update succeeds
+    Actor->>Route: GET /appointments/{id}/confirm (or /cancel) + ?signature=...
+    alt Invalid or missing signature
+        Route-->>Actor: 403 Forbidden
+    else Valid signature
+        Route->>Ctrl: Route-model binding loads Appointment
+        Ctrl->>DB: Update status + confirmed_at (or cancelled_at)
         Ctrl->>Mail: sendConfirmationToPatient (or sendCancellationToPatient)
         opt Confirm only
             Ctrl->>SMS: sendConfirmationToPatient
         end
         Ctrl-->>Actor: 302 redirect /#appointment (success flash)
-    else Exception thrown
-        Ctrl-->>Actor: 302 redirect /#appointment (error flash)
     end
 ```
 

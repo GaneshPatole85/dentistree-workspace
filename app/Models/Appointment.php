@@ -9,39 +9,33 @@ class Appointment extends Model
     protected $fillable = [
         // Personal Information
         'first_name',
-        'last_name', 
+        'last_name',
         'email',
         'phone',
         'age',
         'gender',
-        
+
         // Appointment Details
         'preferred_time_slot',
         'preferred_date',
         'appointment_type',
         'urgency',
-        
-        // Medical Information
-        'medical_history',
-        'previous_dental_work',
-        
+
         // Additional Information
-        'chief_complaint',
-        'referral_source',
-        'previous_visit',
-        
-        // Legacy fields
         'message',
         'agreed_to_contact',
-        
+
         // System fields
         'status',
         'confirmed_at',
-        'doctor_notes'
+        'cancelled_at',
     ];
 
     protected $casts = [
-        'confirmed_at' => 'datetime'
+        'preferred_date' => 'date',
+        'agreed_to_contact' => 'boolean',
+        'confirmed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     public function getFullNameAttribute()

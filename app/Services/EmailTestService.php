@@ -73,28 +73,26 @@ class EmailTestService
     public function checkEmailConfig()
     {
         $config = [
-            'MAIL_MAILER' => config('mail.mailer'),
-            'MAIL_HOST' => config('mail.host'),
-            'MAIL_PORT' => config('mail.port'),
-            'MAIL_USERNAME' => config('mail.username'),
-            'MAIL_PASSWORD' => config('mail.password') ? '***SET***' : 'NOT_SET',
-            'MAIL_ENCRYPTION' => config('mail.encryption'),
+            'MAIL_MAILER' => config('mail.default'),
+            'MAIL_HOST' => config('mail.mailers.smtp.host'),
+            'MAIL_PORT' => config('mail.mailers.smtp.port'),
+            'MAIL_USERNAME' => config('mail.mailers.smtp.username'),
+            'MAIL_PASSWORD' => config('mail.mailers.smtp.password') ? '***SET***' : 'NOT_SET',
+            'MAIL_SCHEME' => config('mail.mailers.smtp.scheme'),
             'MAIL_FROM_ADDRESS' => config('mail.from.address'),
             'MAIL_FROM_NAME' => config('mail.from.name'),
             'IS_CONFIGURED' => $this->isEmailConfigured()
         ];
-        
+
         Log::info('Email Configuration Status:', $config);
         return $config;
     }
-    
+
     /**
      * Check if email is properly configured
      */
     private function isEmailConfigured()
     {
-        return config('mail.mailer') !== 'log' && 
-               config('mail.username') && 
-               config('mail.password');
+        return app(EmailService::class)->isEmailConfigured();
     }
 }

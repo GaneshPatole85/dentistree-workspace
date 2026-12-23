@@ -8,12 +8,12 @@ All application routes are defined in [`routes/web.php`](file:///d:/dentistree-w
 
 | Method | Path | Name | Controller / Action | Auth | Response | DB Tables Used | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET`/`HEAD` | `/` | `home` | `HomeController@index` | Public | `200` HTML (`home.blade.php`) | None | Missing `#homeAppointmentForm` markup; inline JS throws errors |
+| `GET`/`HEAD` | `/` | `home` | `HomeController@index` | Public | `200` HTML (`home.blade.php`) | None | Includes `#appointment` CTA linking to `/appointment` |
 | `GET`/`HEAD` | `/about` | `about` | `AboutController@index` | Public | `200` HTML (`about.blade.php`) | None | Static clinic history, values, team |
 | `GET`/`HEAD` | `/services` | `services` | `ServicesController@index` | Public | `200` HTML (`services.blade.php`) | None | Static treatment & equipment cards |
 | `GET`/`HEAD` | `/gallery` | `gallery` | `HomeController@gallery` | Public | `200` HTML (`gallery.blade.php`) | None | Loads 5 large images from `public/images/` |
 | `GET`/`HEAD` | `/ourteam` | `ourteam` | `TeamController@index` | Public | `200` HTML (`ourteam.blade.php`) | None | Static profiles for 2 lead practitioners |
-| `GET`/`HEAD` | `/appointment` | `appointment` | `HomeController@appointment` | Public | `200` HTML (`appointment.blade.php`) | None | Form JS has syntax error on line 519 |
+| `GET`/`HEAD` | `/appointment` | `appointment` | `HomeController@appointment` | Public | `200` HTML (`appointment.blade.php`) | None | Appointment form with AJAX JSON submission & field validation |
 | `GET`/`HEAD` | `/contact` | `contact` | `ContactController@index` | Public | `200` HTML (`contact.blade.php`) | None | Contact form + doctor cards |
 | `GET`/`HEAD` | `/blogs` | `blogs` | `BlogController@index` | Public | `200` HTML (`blogs.blade.php`) | None | Static articles (`#` links); navbar link commented out |
 | `GET`/`HEAD` | `/privacy-policy` | `privacy-policy` | `PrivacyPolicyController@index` | Public | `200` HTML (`privacy-policy.blade.php`) | None | Standalone HTML (no shared layout) |
@@ -24,8 +24,8 @@ All application routes are defined in [`routes/web.php`](file:///d:/dentistree-w
 ## Action & Form Endpoints
 
 ### 1. `POST /appointments/store` (`appointments.store`)
-- **Controller:** [`AppointmentController@store`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php#L21-L113)
-- **Auth:** Public (CSRF token required via `web` middleware)
+- **Controller:** [`AppointmentController@store`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php)
+- **Auth & Middleware:** Public + CSRF (`web`) + rate limit (`throttle:10,1`)
 - **Request Fields & Validation:**
   - `first_name`: `required|string|max:255`
   - `last_name`: `required|string|max:255`
@@ -49,8 +49,8 @@ All application routes are defined in [`routes/web.php`](file:///d:/dentistree-w
     - `302` redirect to `/appointment` with session flash `success` or validation `$errors` + old input.
 
 ### 2. `POST /contact` (`contact.store`)
-- **Controller:** [`ContactController@store`](file:///d:/dentistree-workspace/app/Http/Controllers/ContactController.php#L26-L73)
-- **Auth:** Public (CSRF token required)
+- **Controller:** [`ContactController@store`](file:///d:/dentistree-workspace/app/Http/Controllers/ContactController.php#L26-L75)
+- **Auth & Middleware:** Public + CSRF (`web`) + rate limit (`throttle:10,1`)
 - **Request Fields & Validation:**
   - `name`: `required|string|max:255` (split into `first_name` and `last_name` on first space)
   - `phone`: `required|string|regex:/^[6-9][0-9]{9}$/|max:10`
@@ -60,28 +60,24 @@ All application routes are defined in [`routes/web.php`](file:///d:/dentistree-w
 - **Branching & Database Tables:**
   - If `subject` in `['appointment', 'consultation', 'emergency']`:
     - Inserts into `appointments` (`age`, `gender`, `preferred_date`, `preferred_time_slot` set to `null`; `appointment_type='consultation'`; `urgency='routine'`; `agreed_to_contact=true`; `status='pending'`).
-    - Synchronously calls `DoctorNotificationService::sendAppointmentNotification($appointment)`.
+    - Defers `DoctorNotificationService::sendAppointmentNotification($appointment)` via `dispatch(...)->afterResponse()`.
   - If `subject` in `['general', 'feedback']`:
-    - No DB write. Synchronously calls `EmailService::sendGeneralInquiry($validated)`.
+    - No DB write. Calls `EmailService::sendGeneralInquiry($validated)`.
 - **Response:** `302` redirect to `/contact` with session flash `success`, or `302` back with validation errors.
 
 ### 3. `GET /appointments/{appointment}/confirm` (`appointments.confirm`)
-- **Controller:** [`AppointmentController@confirm`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php#L118-L144)
-- **Auth:** **NONE (Security Bug)** — intended to be clicked from doctor notification email, but unprotected and unsigned.
-- **Database Tables:** Reads & updates `appointments` (`status='confirmed'`, `confirmed_at=now()`). **Fails on migrated schema** because `confirmed_at` was dropped in `2026_04_05_105100`.
-- **Side Effects:** Sends `EmailService::sendConfirmationToPatient()` and `SMSService::sendConfirmationToPatient()`.
+- **Controller:** [`AppointmentController@confirm`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php)
+- **Auth & Middleware:** `web` + `signed` (`URL::signedRoute` signature required; returns `403` otherwise)
+- **Database Tables:** Reads & updates `appointments` (`status='confirmed'`, `confirmed_at=now()`).
+- **Side Effects:** Sends `EmailService::sendConfirmationToPatient()` (when `email` is present) and `SMSService::sendConfirmationToPatient()` (when `SMS_ENABLED=true`).
 - **Response:** `302` redirect to `/#appointment` with flash `success` or `error`.
 
 ### 4. `GET /appointments/{appointment}/cancel` (`appointments.cancel`)
-- **Controller:** [`AppointmentController@cancel`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php#L149-L171)
-- **Auth:** **NONE (Security Bug)** — intended to be clicked from doctor notification email, but unprotected and unsigned.
-- **Database Tables:** Reads & updates `appointments` (`status='cancelled'`, `cancelled_at=now()`). **Fails** because `cancelled_at` column does not exist in any migration.
-- **Side Effects:** Sends `EmailService::sendCancellationToPatient()`.
+- **Controller:** [`AppointmentController@cancel`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php)
+- **Auth & Middleware:** `web` + `signed` (`URL::signedRoute` signature required; returns `403` otherwise)
+- **Database Tables:** Reads & updates `appointments` (`status='cancelled'`, `cancelled_at=now()`).
+- **Side Effects:** Sends `EmailService::sendCancellationToPatient()` (when `email` is present).
 - **Response:** `302` redirect to `/#appointment` with flash `success` or `error`.
-
-### 5. `POST /test-notification` (`test.notification`)
-- **Route:** [`routes/web.php#L26`](file:///d:/dentistree-workspace/routes/web.php#L26) -> `AppointmentController@testNotification`
-- **Status:** **BROKEN** — `AppointmentController::testNotification()` does not exist; throws `BadMethodCallException` (`500`).
 
 ## Artisan Console Commands
 

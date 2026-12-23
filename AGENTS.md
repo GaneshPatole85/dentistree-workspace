@@ -23,25 +23,24 @@ Mandatory rules and project map for AI agents working in `d:\dentistree-workspac
 | `routes/web.php` | All 13 application web routes (plus framework `/up` and `storage/*` routes) |
 | `routes/console.php` | Default `inspire` Artisan command |
 | `app/Http/Controllers/` | `HomeController`, `AppointmentController`, `ContactController`, and 5 static page controllers |
-| `app/Models/Appointment.php` | Appointment Eloquent model (note: `$fillable` contains dropped columns) |
+| `app/Models/Appointment.php` | Appointment Eloquent model (aligned with migrated `appointments` table) |
 | `app/Models/User.php` | Default Laravel User model (currently unused; no auth routes exist) |
 | `app/Services/` | `DoctorNotificationService`, `EmailService`, `WhatsAppNotificationService`, `SMSService`, `EmailTestService` |
+| `app/Support/PhoneFormatter.php` | Shared Indian/international phone number normalizer (`91...`) |
 | `app/Console/Commands/` | 10 `sms:*` diagnostic/test Artisan commands |
 | `app/Providers/AppServiceProvider.php` | Registers `EmailService` and `DoctorNotificationService` as singletons |
-| `config/notification.php` | Clinic doctor email/phones and `wpbot.in` WhatsApp API configuration |
+| `config/notification.php` | Clinic doctor email (`DOCTOR_EMAIL` / `MAIL_USERNAME`), phones, and `wpbot.in` WhatsApp API configuration |
 | `config/sms.php` | DesignHost SMS API configuration and message templates |
-| `database/migrations/` | Framework tables + 5 `appointments` migrations (currently broken order; see `docs/DATABASE.md`) |
+| `database/migrations/` | Framework tables + 6 `appointments` migrations (ordered; run cleanly on fresh DB) |
 | `resources/views/` | Blade templates extending `layouts/app.blade.php` (except `privacy-policy.blade.php`) |
 | `resources/views/emails/` | 5 HTML email Blade templates (doctor request, patient received/confirm/cancel, general inquiry) |
 | `public/css/` | Active static CSS stylesheets loaded directly by Blade views |
 | `public/images/` | Clinic photos, logos, and service images (~350 MB) |
 | `docs/` | Detailed onboarding docs (`OVERVIEW.md`, `ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `FLOWS.md`, `SETUP.md`, `ISSUES.md`) |
 
-## Critical Gotchas Before Editing
+## Important Notes Before Editing
 
-- **Migrations fail on a fresh DB:** `2024_03_30_000001_add_confirmation_fields_to_appointments_table.php` sorts before `2026_03_26_054422_create_appointments_table.php` and crashes `php artisan migrate`.
-- **Schema vs Controller mismatch:** `2026_04_05_105100_clean_appointments_table.php` drops `confirmed_at` and `doctor_notes` (and `cancelled_at` was never migrated), but `AppointmentController::confirm()` and `cancel()` still write `confirmed_at` / `cancelled_at`.
-- **Broken frontend JS:** `resources/views/appointment.blade.php` has a syntax error from a commented-out `});` (`L519`), and `resources/views/home.blade.php` runs JS against removed DOM elements (`#homeAppointmentForm`, `.slide`, `.dot`).
-- **Unauthenticated state-changing GET routes:** `/appointments/{appointment}/confirm` and `/appointments/{appointment}/cancel` have no auth or signed URL middleware.
+- **No web admin panel or user auth:** `User` model exists from Laravel scaffolding, but there are no login or dashboard routes. Doctor confirm/cancel links use Laravel signed URLs (`signed` middleware).
 - **Vite is not wired up:** `package.json` / `vite.config.js` / `resources/css/app.css` exist from Laravel 12 scaffolding, but views do not use `@vite(...)` — they link `public/css/*.css`.
-- **Config key bugs:** `EmailService::isEmailConfigured()` checks `config('mail.mailer')`, `config('mail.username')`, `config('mail.password')` (wrong keys in Laravel 12 `config/mail.php`), and `SMSService` reads `env()` directly instead of `config('sms.*')`.
+- **Large static assets:** `public/images/` holds ~350 MB of unoptimized images; avoid duplicating or rewriting them unnecessarily.
+- **PHPUnit on Windows AppContainer sandbox:** PHPUnit's `is_readable('vendor/autoload.php')` check requires running outside the sandbox (`php artisan test` passes 9/9 tests).

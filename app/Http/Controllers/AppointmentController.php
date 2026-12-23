@@ -7,15 +7,23 @@ use Illuminate\Http\Request;
 use App\Models\Appointment;
 use App\Services\DoctorNotificationService;
 use App\Services\EmailService;
+use App\Services\SMSService;
 use Illuminate\Support\Facades\Log;
 
 class AppointmentController extends Controller
 {
     protected $notificationService;
+    protected $emailService;
+    protected $smsService;
 
-    public function __construct(DoctorNotificationService $notificationService)
-    {
+    public function __construct(
+        DoctorNotificationService $notificationService,
+        EmailService $emailService,
+        SMSService $smsService
+    ) {
         $this->notificationService = $notificationService;
+        $this->emailService = $emailService;
+        $this->smsService = $smsService;
     }
 
     public function store(Request $request)
@@ -84,20 +92,10 @@ class AppointmentController extends Controller
 
         $appointment = Appointment::create($validated);
 
-        // Send notifications to doctor
-        // $this->notificationService->sendAppointmentNotification($appointment);
-       
-
-// dispatch(function() use ($appointment) {
-//     $this->notificationService->sendAppointmentNotification($appointment);
-// })->afterResponse();
-
-
-
-$notificationService = $this->notificationService;
-dispatch(function() use ($appointment, $notificationService) {
-    $notificationService->sendAppointmentNotification($appointment);
-})->afterResponse();
+        $notificationService = $this->notificationService;
+        dispatch(function () use ($appointment, $notificationService) {
+            $notificationService->sendAppointmentNotification($appointment);
+        })->afterResponse();
 
         // Check if request is AJAX (from home page form)
         if ($request->ajax() || $request->wantsJson()) {
@@ -123,12 +121,8 @@ dispatch(function() use ($appointment, $notificationService) {
                 'confirmed_at' => now()
             ]);
 
-            $emailService = new EmailService();
-            $emailService->sendConfirmationToPatient($appointment);
-            
-            // Send SMS confirmation to patient
-            $smsService = new \App\Services\SMSService();
-            $smsService->sendConfirmationToPatient($appointment);
+            $this->emailService->sendConfirmationToPatient($appointment);
+            $this->smsService->sendConfirmationToPatient($appointment);
 
             Log::info("Appointment {$appointment->id} confirmed by doctor");
 
@@ -154,8 +148,7 @@ dispatch(function() use ($appointment, $notificationService) {
                 'cancelled_at' => now()
             ]);
 
-            $emailService = new EmailService();
-            $emailService->sendCancellationToPatient($appointment);
+            $this->emailService->sendCancellationToPatient($appointment);
 
             Log::info("Appointment {$appointment->id} cancelled by doctor");
 

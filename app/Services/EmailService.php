@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Appointment;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 
 class EmailService
 {
@@ -19,14 +20,17 @@ class EmailService
             
             $doctorEmail = config('notification.doctor.email', 'dentistreeimplantcentre@gmail.com');
             
+            $fromAddress = config('mail.from.address') ?: $doctorEmail;
+            $fromName = config('mail.from.name', 'Dentistree Dental Studio');
+
             Mail::send('emails.doctor-appointment-request', [
                 'appointment' => $appointment,
                 'confirmUrl' => $confirmUrl,
                 'cancelUrl' => $cancelUrl
-            ], function ($message) use ($appointment, $doctorEmail) {
+            ], function ($message) use ($appointment, $doctorEmail, $fromAddress, $fromName) {
                 $message->to($doctorEmail)
-                    ->subject(" New Appointment Request - {$appointment->first_name} {$appointment->last_name}")
-                    ->from(config('notification.doctor.email'), 'Dentistree Dental Studio');
+                    ->subject("New Appointment Request - {$appointment->first_name} {$appointment->last_name}")
+                    ->from($fromAddress, $fromName);
             });
             
             Log::info("Doctor appointment request email sent successfully to: {$doctorEmail}");
@@ -43,13 +47,21 @@ class EmailService
      */
     public function sendConfirmationToPatient(Appointment $appointment)
     {
+        if (empty($appointment->email)) {
+            Log::info("Skipping patient confirmation email (no email) for appointment: {$appointment->id}");
+            return false;
+        }
+
         try {
+            $fromAddress = config('mail.from.address') ?: config('notification.doctor.email');
+            $fromName = config('mail.from.name', 'Dentistree Dental Studio');
+
             Mail::send('emails.patient-confirmation', [
                 'appointment' => $appointment
-            ], function ($message) use ($appointment) {
+            ], function ($message) use ($appointment, $fromAddress, $fromName) {
                 $message->to($appointment->email)
-                    ->subject(" Appointment Confirmed - Dentistree Dental Studio")
-                    ->from(config('notification.doctor.email'), 'Dentistree Dental Studio');
+                    ->subject("Appointment Confirmed - Dentistree Dental Studio")
+                    ->from($fromAddress, $fromName);
             });
             
             Log::info("Patient confirmation email sent successfully to: {$appointment->email}");
@@ -69,14 +81,18 @@ class EmailService
     {
         try {
             $doctorEmail = config('notification.doctor.email', 'dentistreeimplantcentre@gmail.com');
-            
+            $fromAddress = config('mail.from.address') ?: $doctorEmail;
+            $fromName = config('mail.from.name', 'Dentistree Dental Studio');
+
             Mail::send('emails.general-inquiry', [
                 'data' => $data
-            ], function ($message) use ($data, $doctorEmail) {
+            ], function ($message) use ($data, $doctorEmail, $fromAddress, $fromName) {
                 $message->to($doctorEmail)
                     ->subject("General Inquiry - {$data['subject']} from {$data['name']}")
-                    ->from(config('notification.doctor.email'), 'Dentistree Dental Studio')
-                    ->replyTo($data['email'], $data['name']);
+                    ->from($fromAddress, $fromName);
+                if (!empty($data['email'])) {
+                    $message->replyTo($data['email'], $data['name']);
+                }
             });
             
             Log::info("General inquiry email sent successfully to: {$doctorEmail}");
@@ -93,13 +109,21 @@ class EmailService
      */
     public function sendCancellationToPatient(Appointment $appointment)
     {
+        if (empty($appointment->email)) {
+            Log::info("Skipping patient cancellation email (no email) for appointment: {$appointment->id}");
+            return false;
+        }
+
         try {
+            $fromAddress = config('mail.from.address') ?: config('notification.doctor.email');
+            $fromName = config('mail.from.name', 'Dentistree Dental Studio');
+
             Mail::send('emails.patient-cancellation', [
                 'appointment' => $appointment
-            ], function ($message) use ($appointment) {
+            ], function ($message) use ($appointment, $fromAddress, $fromName) {
                 $message->to($appointment->email)
-                    ->subject(" Appointment Cancelled - Dentistree Dental Studio")
-                    ->from(config('notification.doctor.email'), 'Dentistree Dental Studio');
+                    ->subject("Appointment Cancelled - Dentistree Dental Studio")
+                    ->from($fromAddress, $fromName);
             });
             
             Log::info("Patient cancellation email sent successfully to: {$appointment->email}");
@@ -116,13 +140,21 @@ class EmailService
      */
     public function sendRequestReceivedToPatient(Appointment $appointment)
     {
+        if (empty($appointment->email)) {
+            Log::info("Skipping patient request received email (no email) for appointment: {$appointment->id}");
+            return false;
+        }
+
         try {
+            $fromAddress = config('mail.from.address') ?: config('notification.doctor.email');
+            $fromName = config('mail.from.name', 'Dentistree Dental Studio');
+
             Mail::send('emails.patient-request-received', [
                 'appointment' => $appointment
-            ], function ($message) use ($appointment) {
+            ], function ($message) use ($appointment, $fromAddress, $fromName) {
                 $message->to($appointment->email)
-                    ->subject(" Appointment Request Received - Dentistree Dental Studio")
-                    ->from(config('notification.doctor.email'), 'Dentistree Dental Studio');
+                    ->subject("Appointment Request Received - Dentistree Dental Studio")
+                    ->from($fromAddress, $fromName);
             });
             
             Log::info("Patient request received email sent successfully to: {$appointment->email}");
@@ -135,25 +167,30 @@ class EmailService
     }
     
     /**
-     * Generate action URL with proper domain
+     * Generate a signed action URL for doctor email confirm/cancel links.
      */
     private function generateActionUrl($routeName, $appointmentId)
     {
-        $url = route($routeName, $appointmentId);
-        $appUrl = 'http://localhost:8000'; // Hardcoded for development
-        
-        // Replace localhost/domain with configured URL
-        return preg_replace('/https?:\/\/[^\/]+/', $appUrl, $url);
+        return URL::signedRoute($routeName, ['appointment' => $appointmentId]);
     }
-    
+
     /**
      * Check if email is properly configured
      */
     public function isEmailConfigured()
     {
-        return config('mail.mailer') !== 'log' && 
-               config('mail.username') && 
-               config('mail.password');
+        $mailer = config('mail.default');
+
+        if (in_array($mailer, ['log', 'array', null], true)) {
+            return false;
+        }
+
+        if ($mailer === 'smtp') {
+            return !empty(config('mail.mailers.smtp.username')) &&
+                   !empty(config('mail.mailers.smtp.password'));
+        }
+
+        return true;
     }
     
     /**
