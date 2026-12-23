@@ -204,10 +204,18 @@
                     <div class="detail-label"> Phone:</div>
                     <div class="detail-value">{{ $appointment->phone }}</div>
                 </div>
+                @if($appointment->preferred_date)
+                <div class="detail-row">
+                    <div class="detail-label"> Preferred Date:</div>
+                    <div class="detail-value">{{ \Carbon\Carbon::parse($appointment->preferred_date)->format('M j, Y') }}</div>
+                </div>
+                @endif
+                @if($appointment->preferred_time_slot)
                 <div class="detail-row">
                     <div class="detail-label"> Preferred Time:</div>
                     <div class="detail-value">{{ $appointment->preferred_time_slot }}</div>
                 </div>
+                @endif
                 @if($appointment->message)
                 <div class="detail-row">
                     <div class="detail-label"> Message:</div>

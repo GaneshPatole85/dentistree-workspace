@@ -306,6 +306,90 @@ class ClinicFlowsTest extends TestCase
         Log::shouldHaveReceived('error')->withArgs(fn ($msg) => str_contains($msg, 'Failed to send patient confirmation email'));
     }
 
+    public function test_booking_sends_doctor_and_patient_ack_emails_and_patient_mail_failure_does_not_block_booking(): void
+    {
+        Http::fake();
+        config(['sms.enabled' => false]);
+
+        $sentViews = [];
+        $ackHtml = '';
+
+        Mail::shouldReceive('send')
+            ->twice()
+            ->withArgs(function ($view, $data) use (&$sentViews, &$ackHtml) {
+                $sentViews[] = $view;
+                if ($view === 'emails.patient-request-received') {
+                    $ackHtml = view($view, $data)->render();
+                }
+                return in_array($view, ['emails.doctor-appointment-request', 'emails.patient-request-received'], true);
+            });
+
+        $payload = [
+            'first_name' => 'Siddharth',
+            'last_name' => 'Kulkarni',
+            'email' => 'siddharth@example.com',
+            'phone' => '9876543216',
+            'age' => 34,
+            'gender' => 'male',
+            'preferred_date' => '2026-12-29',
+            'preferred_time_slot' => 'Evening 5:00 PM - 7:00 PM',
+            'appointment_type' => 'consultation',
+            'urgency' => 'routine',
+            'message' => 'Tooth sensitivity',
+        ];
+
+        $this->postJson('/appointments/store', $payload)
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
+
+        $this->assertSame(['emails.doctor-appointment-request', 'emails.patient-request-received'], $sentViews);
+        $this->assertStringContainsString('Siddharth Kulkarni', $ackHtml);
+        $this->assertStringContainsString('Dec 29, 2026', $ackHtml);
+        $this->assertStringContainsString('Evening 5:00 PM - 7:00 PM', $ackHtml);
+        $this->assertStringContainsString('Not Yet Confirmed', $ackHtml);
+        $this->assertStringNotContainsString('/confirm', $ackHtml);
+        $this->assertStringNotContainsString('/cancel', $ackHtml);
+        $this->assertStringNotContainsString('Confirm Appointment', $ackHtml);
+        $this->assertStringNotContainsString('Cancel Appointment', $ackHtml);
+    }
+
+    public function test_patient_ack_email_failure_does_not_block_booking_or_doctor_email(): void
+    {
+        Http::fake();
+        config(['sms.enabled' => false]);
+        Log::spy();
+
+        Mail::shouldReceive('send')
+            ->twice()
+            ->andReturnUsing(function ($view) {
+                if ($view === 'emails.patient-request-received') {
+                    throw new \RuntimeException('Patient SMTP failure');
+                }
+                return null;
+            });
+
+        $payload = [
+            'first_name' => 'Siddharth',
+            'last_name' => 'Kulkarni',
+            'email' => 'siddharth2@example.com',
+            'phone' => '9876543216',
+            'age' => 34,
+            'gender' => 'male',
+            'preferred_date' => '2026-12-29',
+            'preferred_time_slot' => 'Evening 5:00 PM - 7:00 PM',
+            'appointment_type' => 'consultation',
+            'urgency' => 'routine',
+            'message' => 'Tooth sensitivity',
+        ];
+
+        $this->postJson('/appointments/store', $payload)
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('appointments', ['email' => 'siddharth2@example.com']);
+        Log::shouldHaveReceived('error')->withArgs(fn ($msg) => str_contains($msg, 'Failed to send patient request received email'));
+    }
+
     public function test_sms_service_respects_disabled_flag_and_never_logs_passwords(): void
     {
         Http::fake();
