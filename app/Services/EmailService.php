@@ -167,13 +167,51 @@ class EmailService
     }
     
     /**
+     * Send doctor-only completion action email once an appointment is confirmed.
+     */
+    public function sendCompletionLinkToDoctor(Appointment $appointment): bool
+    {
+        try {
+            $completeUrl = $this->generateDoctorActionUrl('appointments.complete', $appointment, $appointment->visit_token);
+            $doctorEmail = config('notification.doctor.email', 'dentistreeimplantcentre@gmail.com');
+            $fromAddress = config('mail.from.address') ?: $doctorEmail;
+            $fromName = config('mail.from.name', 'Dentistree Dental Studio');
+
+            Mail::send('emails.doctor-appointment-completion', [
+                'appointment' => $appointment,
+                'completeUrl' => $completeUrl,
+            ], function ($message) use ($appointment, $doctorEmail, $fromAddress, $fromName) {
+                $message->to($doctorEmail)
+                    ->subject("Mark Visit Completed - {$appointment->first_name} {$appointment->last_name}")
+                    ->from($fromAddress, $fromName);
+            });
+
+            Log::info("Doctor completion link email sent successfully to: {$doctorEmail}");
+            return true;
+        } catch (\Exception $e) {
+            Log::error("Failed to send doctor completion link email: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Generate a signed, single-use action URL from .env notification config (falling back to APP_URL).
      */
-    private function generateActionUrl(string $routeName, Appointment $appointment): string
+    public function generateDoctorActionUrl(string $routeName, Appointment $appointment, ?string $explicitToken = null): string
+    {
+        return $this->generateActionUrl($routeName, $appointment, $explicitToken);
+    }
+
+    /**
+     * Generate a signed, single-use action URL from .env notification config (falling back to APP_URL).
+     */
+    private function generateActionUrl(string $routeName, Appointment $appointment, ?string $explicitToken = null): string
     {
         $configKey = match ($routeName) {
             'appointments.confirm' => 'notification.appointment_actions.confirm_url',
             'appointments.cancel' => 'notification.appointment_actions.cancel_url',
+            'appointments.complete' => 'notification.appointment_actions.complete_url',
+            'appointments.complete.undo' => 'notification.appointment_actions.undo_url',
             default => null,
         };
 
@@ -181,15 +219,21 @@ class EmailService
         $fallbackBaseUrl = trim((string) (config('app.url') ?: config('notification.app_url')));
         $targetUrl = $configuredUrl !== '' ? $configuredUrl : $fallbackBaseUrl;
 
+        $tokenValue = $explicitToken ?? match ($routeName) {
+            'appointments.complete' => $appointment->visit_token,
+            'appointments.complete.undo' => $appointment->undo_token,
+            default => $appointment->action_token,
+        };
+
         $params = ['appointment' => $appointment->id];
-        if (!empty($appointment->action_token)) {
-            $params['token'] = $appointment->action_token;
+        if (!empty($tokenValue)) {
+            $params['token'] = $tokenValue;
         }
 
         if ($targetUrl !== '') {
             $resolvedTarget = str_replace(
                 ['{id}', '{appointment}', '{token}'],
-                [(string) $appointment->id, (string) $appointment->id, (string) ($appointment->action_token ?? '')],
+                [(string) $appointment->id, (string) $appointment->id, (string) ($tokenValue ?? '')],
                 $targetUrl
             );
 
@@ -207,8 +251,8 @@ class EmailService
                 if (!empty($parsed['query'])) {
                     parse_str($parsed['query'], $query);
                 }
-                if (!empty($appointment->action_token) && !str_contains($targetUrl, '{token}')) {
-                    $query['token'] = $appointment->action_token;
+                if (!empty($tokenValue) && !str_contains($targetUrl, '{token}')) {
+                    $query['token'] = $tokenValue;
                 }
                 $baseWithoutQuery = strtok($resolvedTarget, '?');
                 $urlBeforeSig = $baseWithoutQuery . (!empty($query) ? '?' . http_build_query($query) : '');

@@ -2,12 +2,17 @@
 
 namespace App\Models;
 
+use App\Support\PhoneFormatter;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class Appointment extends Model
 {
+    public const HAPPY_PATIENTS_CACHE_KEY = 'clinic.happy_patients_count';
+
     protected static function booted(): void
     {
         static::creating(function (Appointment $appointment) {
@@ -15,7 +20,16 @@ class Appointment extends Model
                 $appointment->action_token = Str::random(64);
             }
         });
+
+        static::saved(function () {
+            static::clearHappyPatientsCache();
+        });
+
+        static::deleted(function () {
+            static::clearHappyPatientsCache();
+        });
     }
+
     protected $fillable = [
         // Personal Information
         'first_name',
@@ -39,9 +53,11 @@ class Appointment extends Model
         'status',
         'action_token',
         'visit_token',
+        'undo_token',
         'confirmed_at',
         'cancelled_at',
         'visited_at',
+        'completed_at',
     ];
 
     protected $casts = [
@@ -50,6 +66,7 @@ class Appointment extends Model
         'confirmed_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'visited_at' => 'datetime',
+        'completed_at' => 'datetime',
     ];
 
     public function getFullNameAttribute()
@@ -72,29 +89,87 @@ class Appointment extends Model
         return $this->status === 'cancelled';
     }
 
-    public function isVisited(): bool
+    public function isCompleted(): bool
     {
-        return $this->status === 'confirmed' && $this->visited_at !== null;
+        return $this->status === 'completed' && $this->completed_at !== null;
     }
 
-    public function scopeVisited($query)
+    public function isVisited(): bool
     {
-        return $query->where('status', 'confirmed')->whereNotNull('visited_at');
+        return $this->isCompleted();
+    }
+
+    public function isOnOrAfterAppointmentDateIst(): bool
+    {
+        $todayIst = Carbon::today('Asia/Kolkata');
+
+        if ($this->preferred_date !== null) {
+            $appointmentDateIst = Carbon::parse($this->preferred_date->format('Y-m-d'), 'Asia/Kolkata')->startOfDay();
+            return !$todayIst->lt($appointmentDateIst);
+        }
+
+        if ($this->created_at !== null) {
+            $createdDateIst = $this->created_at->copy()->timezone('Asia/Kolkata')->startOfDay();
+            return !$todayIst->lt($createdDateIst);
+        }
+
+        return true;
+    }
+
+    public function scopeCompleted($query)
+    {
+        return $query->where('status', 'completed')->whereNotNull('completed_at');
+    }
+
+    public static function clearHappyPatientsCache(): void
+    {
+        try {
+            Cache::forget(self::HAPPY_PATIENTS_CACHE_KEY);
+        } catch (\Throwable $e) {
+            // Ignore cache backend failures so appointment mutations never fail.
+        }
+    }
+
+    public static function normalizedPatientKey(?string $phone, ?string $firstName, ?string $lastName = ''): string
+    {
+        $normalizedPhone = PhoneFormatter::normalize($phone);
+        $rawName = trim((string) $firstName . ' ' . (string) $lastName);
+        $normalizedName = mb_strtolower((string) preg_replace('/\s+/', ' ', $rawName));
+
+        return $normalizedPhone . '|' . $normalizedName;
+    }
+
+    public static function happyPatientsCount(): int
+    {
+        $base = max(0, (int) config('notification.clinic.patient_count_base', 0));
+
+        try {
+            $uniqueCompleted = (int) Cache::remember(
+                self::HAPPY_PATIENTS_CACHE_KEY,
+                now()->addMinutes(60),
+                function () {
+                    if (!Schema::hasTable('appointments') || !Schema::hasColumn('appointments', 'completed_at')) {
+                        return 0;
+                    }
+
+                    return static::completed()
+                        ->get(['phone', 'first_name', 'last_name'])
+                        ->map(fn (Appointment $a) => static::normalizedPatientKey($a->phone, $a->first_name, $a->last_name))
+                        ->filter(fn (string $key) => $key !== '|')
+                        ->unique()
+                        ->count();
+                }
+            );
+
+            return $base + $uniqueCompleted;
+        } catch (\Throwable $e) {
+            return $base;
+        }
     }
 
     public static function visitedPatientCount(): int
     {
-        $base = (int) config('notification.clinic.visited_patients_base', 5000);
-
-        try {
-            if (!Schema::hasTable('appointments') || !Schema::hasColumn('appointments', 'visited_at')) {
-                return $base;
-            }
-
-            return $base + static::visited()->count();
-        } catch (\Throwable $e) {
-            return $base;
-        }
+        return static::happyPatientsCount();
     }
 
     public function getStatusBadgeAttribute()
@@ -102,6 +177,8 @@ class Appointment extends Model
         return match($this->status) {
             'pending' => '<span class="badge badge-warning">Pending</span>',
             'confirmed' => '<span class="badge badge-success">Confirmed</span>',
+            'completed' => '<span class="badge badge-primary">Completed</span>',
+            'no_show' => '<span class="badge badge-secondary">No Show</span>',
             'cancelled' => '<span class="badge badge-danger">Cancelled</span>',
             default => '<span class="badge badge-secondary">Unknown</span>'
         };

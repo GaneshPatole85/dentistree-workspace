@@ -87,7 +87,7 @@
         <div class="stat-label">Years Experience</div>
       </div>
       <div class="stat-item">
-        <div class="stat-number">{{ number_format($happyPatientsCount ?? 5000) }}+</div>
+        <div class="stat-number happy-patients-counter" data-target="{{ $happyPatientsCount }}" data-suffix="+">{{ number_format($happyPatientsCount) }}+</div>
         <div class="stat-label">Happy Patients</div>
       </div>
       <div class="stat-item">

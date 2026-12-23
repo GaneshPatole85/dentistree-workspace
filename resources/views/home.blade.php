@@ -8,10 +8,17 @@
 @if(session('success'))
   <div class="alert alert-success" style="background: #d4edda; color: #155724; padding: 15px; border-radius: 8px; margin: 20px auto; max-width: 800px; text-align: center;">
     <i class="fas fa-check-circle"></i> {{ session('success') }}
-    @if(session('visitUrl'))
+    @if(session('completeUrl'))
       <div style="margin-top: 10px;">
-        <a href="{{ session('visitUrl') }}" style="display: inline-block; background: #1a5dc8; color: #ffffff; padding: 8px 16px; border-radius: 6px; font-weight: 700; text-decoration: none;">
-          Mark Patient as Visited
+        <a href="{{ session('completeUrl') }}" style="display: inline-block; background: #1a5dc8; color: #ffffff; padding: 8px 16px; border-radius: 6px; font-weight: 700; text-decoration: none;">
+          Mark as Completed
+        </a>
+      </div>
+    @endif
+    @if(session('undoUrl'))
+      <div style="margin-top: 10px;">
+        <a href="{{ session('undoUrl') }}" style="display: inline-block; background: #b45309; color: #ffffff; padding: 8px 16px; border-radius: 6px; font-weight: 700; text-decoration: none;">
+          Undo Completed Status
         </a>
       </div>
     @endif
@@ -106,7 +113,7 @@
         </div>
         <div class="floating-card card-1">
           <i class="fas fa-tooth"></i>
-          <span id="happyPatientsCount">{{ number_format($happyPatientsCount ?? 5000) }}+ Happy Patients</span>
+          <span id="happyPatientsCount" class="happy-patients-counter" data-target="{{ $happyPatientsCount }}" data-suffix="+ Happy Patients">{{ number_format($happyPatientsCount) }}+ Happy Patients</span>
         </div>
       </div>
     </div>

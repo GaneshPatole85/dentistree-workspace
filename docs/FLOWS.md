@@ -77,33 +77,33 @@ flowchart TD
 
 ---
 
-## 4. Doctor Confirm / Cancel & Mark Visited Flow
+## 4. Doctor Confirm / Cancel, Completion & Undo Flow
 
 ```mermaid
 sequenceDiagram
     actor Actor as Doctor (Signed Email Link)
-    participant GetRoute as GET /appointments/{id}/confirm|cancel|visit (signed)
-    participant PostRoute as POST /appointments/{id}/confirm|cancel|visit
+    participant GetRoute as GET /appointments/{id}/confirm|cancel|complete|complete/undo (signed)
+    participant PostRoute as POST /appointments/{id}/confirm|cancel|complete|complete/undo
     participant Ctrl as AppointmentController
     participant DB as appointments table
     participant Mail as EmailService
     participant SMS as SMSService
 
     Actor->>GetRoute: GET signed URL + single-use token
-    alt Invalid signature or token
+    alt Invalid signature, wrong token, or before IST date
         GetRoute-->>Actor: 403 Forbidden
     else Already processed
-        GetRoute-->>Actor: 200 Already Processed view (no mutation, no duplicate mail)
-    else Valid pending/confirmed state
+        GetRoute-->>Actor: 200 Already Processed view (with Undo link if completed)
+    else Valid state
         GetRoute-->>Actor: 200 Confirmation button form (scanner-safe GET)
         Actor->>PostRoute: Submit POST (+ CSRF + token)
-        PostRoute->>Ctrl: DB::transaction + lockForUpdate()
-        Ctrl->>DB: Update status/timestamp + clear single-use token
-        Ctrl->>Mail: Send confirmation/cancellation email once (on confirm/cancel)
+        PostRoute->>Ctrl: DB::transaction + lockForUpdate() + clear happy-patients cache
+        Ctrl->>DB: Update status/timestamps + rotate single-use tokens
+        Ctrl->>Mail: Confirm/Cancel -> Patient email once; Confirm -> Doctor-only Completion email
         opt Confirm only
             Ctrl->>SMS: sendConfirmationToPatient
         end
-        Ctrl-->>Actor: 302 redirect (with signed Mark Visited link after confirm)
+        Ctrl-->>Actor: 302 redirect (with signed Mark as Completed or Undo link)
     end
 ```
 

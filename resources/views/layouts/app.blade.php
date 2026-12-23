@@ -216,5 +216,66 @@
   </div>
 </footer>
 
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var counters = document.querySelectorAll('.happy-patients-counter');
+  if (!counters.length) return;
+
+  function runCounter(el) {
+    if (el.dataset.animated === '1') return;
+    el.dataset.animated = '1';
+
+    var target = parseInt(el.dataset.target || '0', 10);
+    if (isNaN(target) || target < 0) target = 0;
+    var suffix = el.dataset.suffix || '+';
+    var finalText = target.toLocaleString('en-US') + suffix;
+
+    if (target === 0) {
+      el.textContent = finalText;
+      return;
+    }
+
+    var duration = 600;
+    var start = performance.now();
+
+    function step(now) {
+      var progress = Math.min((now - start) / duration, 1);
+      var current = Math.floor(progress * target);
+      el.textContent = current.toLocaleString('en-US') + suffix;
+      if (progress < 1) {
+        requestAnimationFrame(step);
+      } else {
+        el.textContent = finalText;
+      }
+    }
+
+    requestAnimationFrame(step);
+  }
+
+  function isInViewport(el) {
+    var rect = el.getBoundingClientRect();
+    return rect.top < (window.innerHeight || document.documentElement.clientHeight) && rect.bottom > 0;
+  }
+
+  var observer = 'IntersectionObserver' in window
+    ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            runCounter(entry.target);
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.01 })
+    : null;
+
+  counters.forEach(function (el) {
+    if (isInViewport(el) || !observer) {
+      runCounter(el);
+    } else {
+      observer.observe(el);
+    }
+  });
+});
+</script>
 </body>
 </html>

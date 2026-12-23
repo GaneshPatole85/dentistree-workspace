@@ -14,6 +14,26 @@
             Appointment <strong>#{{ $appointment->id }}</strong> for <strong>{{ $appointment->first_name }} {{ $appointment->last_name }}</strong>
             has already been marked as <strong>{{ strtoupper($processedStatusLabel ?? $appointment->status) }}</strong>. No duplicate update or notification was sent.
           </p>
+          <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+            @if(!empty($undoUrl))
+              <a href="{{ $undoUrl }}" style="display: inline-block; padding: 12px 24px; border-radius: 8px; text-decoration: none; background: #b45309; color: #ffffff; font-weight: 700;">
+                Undo Completed Status
+              </a>
+            @endif
+            <a href="{{ route('home') }}" class="btn-primary" style="display: inline-block; padding: 12px 24px; border-radius: 8px; text-decoration: none;">
+              Return to Home
+            </a>
+          </div>
+        </div>
+      @elseif(!empty($tooEarly))
+        <div style="text-align: center;">
+          <div style="font-size: 40px; margin-bottom: 12px;">🗓️</div>
+          <h2 style="color: #b45309; margin-bottom: 10px;">Too Early to Mark Completed</h2>
+          <p style="color: #475569; line-height: 1.6; margin-bottom: 24px;">
+            Appointment <strong>#{{ $appointment->id }}</strong> for <strong>{{ $appointment->first_name }} {{ $appointment->last_name }}</strong>
+            is scheduled for <strong>{{ \Carbon\Carbon::parse($appointment->preferred_date)->format('M j, Y') }}</strong>.
+            You can mark it as completed only on or after the appointment date (Asia/Kolkata time).
+          </p>
           <a href="{{ route('home') }}" class="btn-primary" style="display: inline-block; padding: 12px 24px; border-radius: 8px; text-decoration: none;">
             Return to Home
           </a>
@@ -23,17 +43,20 @@
           @php
             $actionTitle = match ($action) {
                 'confirm' => 'Confirm Appointment Request?',
-                'visit' => 'Mark Patient as Visited?',
+                'complete' => 'Mark Appointment as Completed?',
+                'undo' => 'Undo Completed Status?',
                 default => 'Cancel Appointment Request?',
             };
             $actionColor = match ($action) {
                 'confirm' => '#059669',
-                'visit' => '#1a5dc8',
+                'complete' => '#1a5dc8',
+                'undo' => '#b45309',
                 default => '#dc2626',
             };
             $actionBtnText = match ($action) {
                 'confirm' => 'Yes, Confirm Appointment',
-                'visit' => 'Yes, Mark Patient Visited',
+                'complete' => 'Yes, Mark as Completed',
+                'undo' => 'Yes, Undo Completed Status',
                 default => 'Yes, Cancel Appointment',
             };
           @endphp

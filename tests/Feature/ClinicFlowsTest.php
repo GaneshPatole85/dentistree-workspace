@@ -286,12 +286,19 @@ class ClinicFlowsTest extends TestCase
 
         $sentViews = [];
         $renderedConfirmHtml = '';
+        $renderedCompletionMailHtml = '';
         Mail::shouldReceive('send')
-            ->once()
-            ->withArgs(function ($view, $data) use (&$sentViews, &$renderedConfirmHtml) {
+            ->twice()
+            ->withArgs(function ($view, $data) use (&$sentViews, &$renderedConfirmHtml, &$renderedCompletionMailHtml) {
                 $sentViews[] = $view;
-                $renderedConfirmHtml = view($view, $data)->render();
-                return $view === 'emails.patient-confirmation';
+                $html = view($view, $data)->render();
+                if ($view === 'emails.patient-confirmation') {
+                    $renderedConfirmHtml = $html;
+                }
+                if ($view === 'emails.doctor-appointment-completion') {
+                    $renderedCompletionMailHtml = $html;
+                }
+                return in_array($view, ['emails.patient-confirmation', 'emails.doctor-appointment-completion'], true);
             });
 
         $token = $appointment->action_token;
@@ -299,16 +306,20 @@ class ClinicFlowsTest extends TestCase
             'token' => $token,
         ])->assertRedirect(route('home') . '#appointment');
 
-        // Confirming a second time must NOT send a duplicate email (Mail::shouldReceive->once() enforces count=1)
+        // Confirming a second time must NOT send duplicate emails
         $this->post(route('appointments.confirm.execute', ['appointment' => $appointment->id]), [
             'token' => $token,
         ])->assertRedirect(route('home') . '#appointment');
 
-        $this->assertSame(['emails.patient-confirmation'], $sentViews);
+        $this->assertSame(['emails.patient-confirmation', 'emails.doctor-appointment-completion'], $sentViews);
         $this->assertStringContainsString('Kavita Nair', $renderedConfirmHtml);
         $this->assertStringContainsString('Dec 28, 2026', $renderedConfirmHtml);
         $this->assertStringContainsString('Morning 9:00 AM - 11:00 AM', $renderedConfirmHtml);
         $this->assertStringContainsString('9869331061', $renderedConfirmHtml);
+        $this->assertStringNotContainsString('/complete', $renderedConfirmHtml);
+        $this->assertStringNotContainsString('/undo', $renderedConfirmHtml);
+        $this->assertStringContainsString('/complete', $renderedCompletionMailHtml);
+        $this->assertStringContainsString('Mark Appointment Completed', $renderedCompletionMailHtml);
 
         // Verify failure logging when mailer throws
         Log::spy();
@@ -318,17 +329,22 @@ class ClinicFlowsTest extends TestCase
         Log::shouldHaveReceived('error')->withArgs(fn ($msg) => str_contains($msg, 'Failed to send patient confirmation email'));
     }
 
-    public function test_visited_patient_count_ignores_views_and_unconfirmed_bookings_and_counts_each_visit_once(): void
+    public function test_happy_patients_count_rules_completion_dedup_undo_and_security(): void
     {
         Mail::fake();
         Http::fake();
-        config(['sms.enabled' => false, 'notification.clinic.visited_patients_base' => 5000]);
+        config(['sms.enabled' => false, 'notification.clinic.patient_count_base' => 0]);
+        Appointment::clearHappyPatientsCache();
 
-        // Page views do not change count
-        $this->get('/')->assertStatus(200)->assertSee('5,000+ Happy Patients');
-        $this->get('/')->assertStatus(200)->assertSee('5,000+ Happy Patients');
+        $todayIst = \Carbon\Carbon::today('Asia/Kolkata')->format('Y-m-d');
+        $futureIst = \Carbon\Carbon::tomorrow('Asia/Kolkata')->format('Y-m-d');
 
-        // Unconfirmed (pending) appointment cannot be marked visited and does not affect count
+        // Default base 0 on home, gallery, and ourteam
+        $this->get('/')->assertStatus(200)->assertSee('0+ Happy Patients');
+        $this->get('/gallery')->assertStatus(200)->assertSee('data-target="0"', false);
+        $this->get('/ourteam')->assertStatus(200)->assertSee('data-target="0"', false);
+
+        // Pending, cancelled, no_show do not change the count
         $pending = Appointment::create([
             'first_name' => 'Asha',
             'last_name' => 'Rao',
@@ -336,52 +352,146 @@ class ClinicFlowsTest extends TestCase
             'phone' => '9876543217',
             'age' => 40,
             'gender' => 'female',
-            'preferred_date' => '2026-12-30',
+            'preferred_date' => $todayIst,
             'preferred_time_slot' => 'Morning 9:00 AM - 11:00 AM',
             'appointment_type' => 'consultation',
             'urgency' => 'routine',
             'status' => 'pending',
         ]);
+        Appointment::create([
+            'first_name' => 'Ritu',
+            'last_name' => 'Sen',
+            'phone' => '9876543299',
+            'preferred_date' => $todayIst,
+            'status' => 'cancelled',
+        ]);
+        Appointment::create([
+            'first_name' => 'Nitin',
+            'last_name' => 'Kulkarni',
+            'phone' => '9876543298',
+            'preferred_date' => $todayIst,
+            'status' => 'no_show',
+        ]);
 
-        $this->get('/')->assertSee('5,000+ Happy Patients');
-        $this->post(route('appointments.visit.execute', ['appointment' => $pending->id]), ['token' => 'invalid'])
+        $this->assertSame(0, Appointment::happyPatientsCount());
+        $this->post(route('appointments.complete.execute', ['appointment' => $pending->id]), ['token' => 'invalid'])
             ->assertStatus(403);
 
-        // Confirm appointment -> generates visit_token, count still 5,000
+        // Future confirmed appointment cannot be completed before its Asia/Kolkata date
+        $futureAppt = Appointment::create([
+            'first_name' => 'Future',
+            'last_name' => 'Patient',
+            'phone' => '9876543290',
+            'preferred_date' => $futureIst,
+            'status' => 'pending',
+        ]);
+        $this->post(route('appointments.confirm.execute', ['appointment' => $futureAppt->id]), [
+            'token' => $futureAppt->action_token,
+        ])->assertRedirect(route('home') . '#appointment');
+        $futureAppt->refresh();
+
+        $futureCompleteUrl = URL::signedRoute('appointments.complete', [
+            'appointment' => $futureAppt->id,
+            'token' => $futureAppt->visit_token,
+        ]);
+        $this->get($futureCompleteUrl)->assertStatus(403)->assertSee('Too Early to Mark Completed');
+        $this->post(route('appointments.complete.execute', ['appointment' => $futureAppt->id]), [
+            'token' => $futureAppt->visit_token,
+        ])->assertStatus(403);
+
+        // Confirm today's appointment -> count stays 0
         $this->post(route('appointments.confirm.execute', ['appointment' => $pending->id]), [
             'token' => $pending->action_token,
         ])->assertRedirect(route('home') . '#appointment');
-
         $pending->refresh();
         $this->assertNotEmpty($pending->visit_token);
-        $this->get('/')->assertSee('5,000+ Happy Patients');
+        $this->assertSame(0, Appointment::happyPatientsCount());
 
-        // Unsigned visit link rejected
-        $this->get("/appointments/{$pending->id}/visit")->assertStatus(403);
+        // Unsigned or invalid completion links rejected
+        $this->get("/appointments/{$pending->id}/complete")->assertStatus(403);
+        $badSigUrl = URL::signedRoute('appointments.complete', [
+            'appointment' => $pending->id,
+            'token' => 'wrong-token',
+        ]);
+        $this->get($badSigUrl)->assertStatus(403);
 
-        // Signed GET visit preview does not increment yet
-        $visitGetUrl = URL::signedRoute('appointments.visit', [
+        // Signed GET preview does NOT mutate DB or increment count
+        $completeGetUrl = URL::signedRoute('appointments.complete', [
             'appointment' => $pending->id,
             'token' => $pending->visit_token,
         ]);
-        $this->get($visitGetUrl)->assertStatus(200)->assertSee('Yes, Mark Patient Visited');
-        $this->get('/')->assertSee('5,000+ Happy Patients');
+        $this->get($completeGetUrl)->assertStatus(200)->assertSee('Yes, Mark as Completed');
+        $this->assertSame(0, Appointment::happyPatientsCount());
 
-        // Mark visited once -> count increases by exactly 1
-        $visitToken = $pending->visit_token;
-        $this->post(route('appointments.visit.execute', ['appointment' => $pending->id]), [
-            'token' => $visitToken,
+        // Complete once -> count becomes 1 across home, gallery, ourteam
+        $completeToken = $pending->visit_token;
+        $this->post(route('appointments.complete.execute', ['appointment' => $pending->id]), [
+            'token' => $completeToken,
         ])->assertRedirect(route('home'));
 
-        $this->get('/')->assertSee('5,001+ Happy Patients');
+        $this->assertSame(1, Appointment::happyPatientsCount());
+        $this->get('/')->assertSee('1+ Happy Patients');
+        $this->get('/gallery')->assertSee('data-target="1"', false);
+        $this->get('/ourteam')->assertSee('data-target="1"', false);
 
-        // Repeat visit attempt does NOT double-count
-        $this->post(route('appointments.visit.execute', ['appointment' => $pending->id]), [
-            'token' => $visitToken,
+        // Completing a second time does NOT double-count
+        $this->post(route('appointments.complete.execute', ['appointment' => $pending->id]), [
+            'token' => $completeToken,
         ])->assertRedirect(route('home'));
-        $this->get($visitGetUrl)->assertStatus(200)->assertSee('Appointment Already Visited');
+        $this->get($completeGetUrl)->assertStatus(200)->assertSee('Appointment Already Completed');
+        $this->assertSame(1, Appointment::happyPatientsCount());
 
-        $this->get('/')->assertSee('5,001+ Happy Patients');
+        // Repeat visit for same normalized phone (+91 spaced) and name (case/space variant) adds 0
+        $repeatVisit = Appointment::create([
+            'first_name' => '  ASHA ',
+            'last_name' => ' rao ',
+            'phone' => '+91 98765 43217',
+            'preferred_date' => $todayIst,
+            'status' => 'confirmed',
+            'confirmed_at' => now(),
+            'completed_at' => now(),
+        ]);
+        $repeatVisit->update(['status' => 'completed']);
+        $this->assertSame(1, Appointment::happyPatientsCount());
+
+        // Undo completed status removes patient from count and restores confirmed state
+        $pending->refresh();
+        $undoToken = $pending->undo_token;
+        $this->assertNotEmpty($undoToken);
+
+        // Tampered undo link rejected
+        $this->get("/appointments/{$pending->id}/complete/undo")->assertStatus(403);
+
+        $undoGetUrl = URL::signedRoute('appointments.complete.undo', [
+            'appointment' => $pending->id,
+            'token' => $undoToken,
+        ]);
+        $this->get($undoGetUrl)->assertStatus(200)->assertSee('Yes, Undo Completed Status');
+        $this->assertSame(1, Appointment::happyPatientsCount());
+
+        $this->post(route('appointments.complete.undo.execute', ['appointment' => $pending->id]), [
+            'token' => $undoToken,
+        ])->assertRedirect(route('home'));
+
+        $pending->refresh();
+        $this->assertSame('confirmed', $pending->status);
+        $this->assertNull($pending->completed_at);
+
+        // Remove repeatVisit so count drops cleanly back to 0 after undo
+        $repeatVisit->delete();
+        $this->assertSame(0, Appointment::happyPatientsCount());
+        $this->get('/')->assertSee('0+ Happy Patients');
+    }
+
+    public function test_pages_still_load_if_happy_patients_cache_or_query_fails(): void
+    {
+        config(['notification.clinic.patient_count_base' => 0]);
+        \Illuminate\Support\Facades\Cache::shouldReceive('remember')
+            ->atLeast()->once()
+            ->andThrow(new \RuntimeException('Cache offline'));
+
+        $this->get('/')->assertStatus(200)->assertSee('0+ Happy Patients');
+        $this->get('/gallery')->assertStatus(200)->assertSee('data-target="0"', false);
     }
 
     public function test_booking_sends_doctor_and_patient_ack_emails_and_patient_mail_failure_does_not_block_booking(): void

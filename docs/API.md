@@ -79,11 +79,11 @@ All application routes are defined in [`routes/web.php`](file:///d:/dentistree-w
 - **Side Effects:** Sends `EmailService::sendCancellationToPatient()` once (idempotent on repeat clicks).
 - **Response:** `200` preview/already-processed view (`GET`) or `302` redirect to `/#appointment` (`POST`).
 
-### 5. `GET|POST /appointments/{appointment}/visit` (`appointments.visit`, `appointments.visit.execute`)
-- **Controller:** [`AppointmentController@showVisit`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) (`GET`), [`AppointmentController@markVisited`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) (`POST`)
-- **Auth & Middleware:** Only allowed when `status === 'confirmed'`. `GET` uses `signed` middleware + `visit_token`. `POST` uses `throttle:20,1`, CSRF, and single-use `visit_token`.
-- **Database Tables:** Updates `appointments` (`visited_at=now()`, `visit_token=null`), incrementing `Appointment::visitedPatientCount()` by 1 once per appointment.
-- **Response:** `200` preview/already-visited view (`GET`) or `302` redirect to `/` (`POST`).
+### 5. `GET|POST /appointments/{appointment}/complete` & `/complete/undo` (`appointments.complete`, `appointments.complete.undo`)
+- **Controller:** [`AppointmentController@showComplete`](file:///d:/dentistree-workspace/app/Http/Controllers/AppointmentController.php) / `markCompleted` (`POST`), `showUndoComplete` (`GET`) / `undoCompleted` (`POST`)
+- **Auth & Middleware:** Doctor-only signed links (`signed` middleware on `GET`, `throttle:20,1` + CSRF + single-use token on `POST`; never sent to patients). Completion is allowed only when `status === 'confirmed'` and `preferred_date <= Carbon::today('Asia/Kolkata')`.
+- **Database Tables & Cache:** Sets `status='completed'`, `completed_at=now()`, `visit_token=null`, `undo_token=<random>` (or reverses via Undo back to `confirmed` with a new `visit_token`), and clears `Appointment::HAPPY_PATIENTS_CACHE_KEY` so `Appointment::happyPatientsCount()` updates immediately.
+- **Response:** `200` confirmation preview (`GET`), `403` when unsigned/invalid/before IST appointment date, or `302` redirect to `/` (`POST`).
 
 ## Artisan Console Commands
 

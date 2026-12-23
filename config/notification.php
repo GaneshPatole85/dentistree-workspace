@@ -15,10 +15,12 @@ return [
     'appointment_actions' => [
         'confirm_url' => env('APPOINTMENT_CONFIRM_URL'),
         'cancel_url' => env('APPOINTMENT_CANCEL_URL'),
+        'complete_url' => env('APPOINTMENT_COMPLETE_URL'),
+        'undo_url' => env('APPOINTMENT_UNDO_URL'),
     ],
 
     'clinic' => [
-        'visited_patients_base' => (int) env('VISITED_PATIENTS_BASE', 5000),
+        'patient_count_base' => max(0, (int) ((env('PATIENT_COUNT_BASE') !== null && env('PATIENT_COUNT_BASE') !== '') ? env('PATIENT_COUNT_BASE') : 0)),
     ],
 
     'doctor' => [

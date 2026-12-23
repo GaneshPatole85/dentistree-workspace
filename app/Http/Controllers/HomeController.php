@@ -2,16 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Appointment;
-use Illuminate\Http\Request;
-
 class HomeController extends Controller
 {
     public function index()
     {
-        $happyPatientsCount = Appointment::visitedPatientCount();
-
-        return view('home', compact('happyPatientsCount'));
+        return view('home');
     }
 
     public function appointment()
@@ -21,8 +16,6 @@ class HomeController extends Controller
 
     public function gallery()
     {
-        $happyPatientsCount = Appointment::visitedPatientCount();
-
-        return view('gallery', compact('happyPatientsCount'));
+        return view('gallery');
     }
 }

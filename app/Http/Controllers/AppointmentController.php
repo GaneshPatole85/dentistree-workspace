@@ -146,80 +146,192 @@ class AppointmentController extends Controller
     }
 
     /**
-     * Render scanner-safe confirmation page before marking a confirmed appointment as visited.
+     * Render scanner-safe confirmation page before marking a confirmed appointment as completed.
      */
-    public function showVisit(Request $request, Appointment $appointment)
+    public function showComplete(Request $request, Appointment $appointment)
     {
-        if ($appointment->status !== 'confirmed') {
-            abort(403, 'Only confirmed appointments can be marked as visited.');
-        }
+        if ($appointment->isCompleted()) {
+            $undoUrl = !empty($appointment->undo_token)
+                ? $this->emailService->generateDoctorActionUrl('appointments.complete.undo', $appointment, $appointment->undo_token)
+                : null;
 
-        if ($appointment->isVisited()) {
             return view('appointments.action-confirm', [
                 'appointment' => $appointment,
-                'action' => 'visit',
+                'action' => 'complete',
                 'alreadyProcessed' => true,
-                'processedStatusLabel' => 'visited',
+                'processedStatusLabel' => 'completed',
+                'undoUrl' => $undoUrl,
             ]);
+        }
+
+        if ($appointment->status !== 'confirmed') {
+            abort(403, 'Only confirmed appointments can be marked as completed.');
         }
 
         $token = (string) $request->query('token', '');
         if (empty($appointment->visit_token) || !hash_equals((string) $appointment->visit_token, $token)) {
-            abort(403, 'Invalid or expired visit link.');
+            abort(403, 'Invalid or expired completion link.');
+        }
+
+        if (!$appointment->isOnOrAfterAppointmentDateIst()) {
+            return response()->view('appointments.action-confirm', [
+                'appointment' => $appointment,
+                'action' => 'complete',
+                'alreadyProcessed' => false,
+                'tooEarly' => true,
+            ], 403);
         }
 
         return view('appointments.action-confirm', [
             'appointment' => $appointment,
-            'action' => 'visit',
+            'action' => 'complete',
             'alreadyProcessed' => false,
             'token' => $token,
-            'postUrl' => route('appointments.visit.execute', ['appointment' => $appointment->id]),
+            'postUrl' => route('appointments.complete.execute', ['appointment' => $appointment->id]),
         ]);
     }
 
     /**
-     * Mark a confirmed appointment as visited (single-use, idempotent).
+     * Mark a confirmed appointment as completed (single-use, idempotent, IST date checked).
      */
-    public function markVisited(Request $request, Appointment $appointment)
+    public function markCompleted(Request $request, Appointment $appointment)
     {
         $token = (string) $request->input('token', '');
 
         $outcome = DB::transaction(function () use ($appointment, $token) {
             $locked = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'confirmed') {
-                return ['state' => 'not_confirmed', 'appointment' => $locked];
+            if ($locked->isCompleted()) {
+                return ['state' => 'already_completed', 'appointment' => $locked];
             }
 
-            if ($locked->isVisited()) {
-                return ['state' => 'already_visited', 'appointment' => $locked];
+            if ($locked->status !== 'confirmed') {
+                return ['state' => 'not_confirmed', 'appointment' => $locked];
             }
 
             if (empty($locked->visit_token) || !hash_equals((string) $locked->visit_token, $token)) {
                 return ['state' => 'invalid_token', 'appointment' => $locked];
             }
 
+            if (!$locked->isOnOrAfterAppointmentDateIst()) {
+                return ['state' => 'before_date', 'appointment' => $locked];
+            }
+
+            $now = now();
             $locked->update([
-                'visited_at' => now(),
+                'status' => 'completed',
+                'completed_at' => $now,
+                'visited_at' => $now,
                 'visit_token' => null,
+                'undo_token' => Str::random(64),
             ]);
 
             return ['state' => 'updated', 'appointment' => $locked->fresh()];
         });
 
         if ($outcome['state'] === 'not_confirmed') {
-            abort(403, 'Only confirmed appointments can be marked as visited.');
+            abort(403, 'Only confirmed appointments can be marked as completed.');
         }
 
         if ($outcome['state'] === 'invalid_token') {
-            abort(403, 'Invalid or expired visit token.');
+            abort(403, 'Invalid or expired completion token.');
         }
 
-        $msg = $outcome['state'] === 'already_visited'
-            ? "Appointment #{$outcome['appointment']->id} was already marked as visited."
-            : "Appointment #{$outcome['appointment']->id} marked as visited! Happy Patients count updated.";
+        if ($outcome['state'] === 'before_date') {
+            abort(403, 'Appointments can only be marked completed on or after the scheduled date (Asia/Kolkata).');
+        }
 
-        return redirect()->route('home')->with('success', $msg);
+        $updated = $outcome['appointment'];
+        Appointment::clearHappyPatientsCache();
+
+        $undoUrl = !empty($updated->undo_token)
+            ? $this->emailService->generateDoctorActionUrl('appointments.complete.undo', $updated, $updated->undo_token)
+            : null;
+
+        $msg = $outcome['state'] === 'already_completed'
+            ? "Appointment #{$updated->id} was already marked as completed."
+            : "Appointment #{$updated->id} marked as completed! Happy Patients count updated.";
+
+        return redirect()->route('home')
+            ->with('success', $msg)
+            ->with('undoUrl', $undoUrl);
+    }
+
+    /**
+     * Render confirmation screen before undoing a completed appointment.
+     */
+    public function showUndoComplete(Request $request, Appointment $appointment)
+    {
+        if (!$appointment->isCompleted()) {
+            return view('appointments.action-confirm', [
+                'appointment' => $appointment,
+                'action' => 'undo',
+                'alreadyProcessed' => true,
+                'processedStatusLabel' => $appointment->status,
+            ]);
+        }
+
+        $token = (string) $request->query('token', '');
+        if (empty($appointment->undo_token) || !hash_equals((string) $appointment->undo_token, $token)) {
+            abort(403, 'Invalid or expired undo link.');
+        }
+
+        return view('appointments.action-confirm', [
+            'appointment' => $appointment,
+            'action' => 'undo',
+            'alreadyProcessed' => false,
+            'token' => $token,
+            'postUrl' => route('appointments.complete.undo.execute', ['appointment' => $appointment->id]),
+        ]);
+    }
+
+    /**
+     * Undo a mistaken completed visit and restore the appointment to confirmed status.
+     */
+    public function undoCompleted(Request $request, Appointment $appointment)
+    {
+        $token = (string) $request->input('token', '');
+
+        $outcome = DB::transaction(function () use ($appointment, $token) {
+            $locked = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+
+            if (!$locked->isCompleted()) {
+                return ['state' => 'already_undone', 'appointment' => $locked];
+            }
+
+            if (empty($locked->undo_token) || !hash_equals((string) $locked->undo_token, $token)) {
+                return ['state' => 'invalid_token', 'appointment' => $locked];
+            }
+
+            $locked->update([
+                'status' => 'confirmed',
+                'completed_at' => null,
+                'visited_at' => null,
+                'undo_token' => null,
+                'visit_token' => Str::random(64),
+            ]);
+
+            return ['state' => 'undone', 'appointment' => $locked->fresh()];
+        });
+
+        if ($outcome['state'] === 'invalid_token') {
+            abort(403, 'Invalid or expired undo token.');
+        }
+
+        $updated = $outcome['appointment'];
+        Appointment::clearHappyPatientsCache();
+
+        $completeUrl = !empty($updated->visit_token)
+            ? $this->emailService->generateDoctorActionUrl('appointments.complete', $updated, $updated->visit_token)
+            : null;
+
+        $msg = $outcome['state'] === 'already_undone'
+            ? "Appointment #{$updated->id} is not marked as completed."
+            : "Completed status removed for Appointment #{$updated->id}. Happy Patients count updated.";
+
+        return redirect()->route('home')
+            ->with('success', $msg)
+            ->with('completeUrl', $completeUrl);
     }
 
     private function renderActionConfirmationPage(Request $request, Appointment $appointment, string $action)
@@ -300,19 +412,19 @@ class AppointmentController extends Controller
         }
 
         if ($targetStatus === 'confirmed') {
+            Appointment::clearHappyPatientsCache();
             $this->emailService->sendConfirmationToPatient($updated);
             $this->smsService->sendConfirmationToPatient($updated);
+            $this->emailService->sendCompletionLinkToDoctor($updated);
             Log::info("Appointment {$updated->id} confirmed by doctor");
-            $visitUrl = URL::signedRoute('appointments.visit', [
-                'appointment' => $updated->id,
-                'token' => $updated->visit_token,
-            ]);
+            $completeUrl = $this->emailService->generateDoctorActionUrl('appointments.complete', $updated, $updated->visit_token);
             return redirect()->route('home')
                 ->with('success', 'Appointment confirmed successfully! Patient has been notified.')
-                ->with('visitUrl', $visitUrl)
+                ->with('completeUrl', $completeUrl)
                 ->withFragment('appointment');
         }
 
+        Appointment::clearHappyPatientsCache();
         $this->emailService->sendCancellationToPatient($updated);
         Log::info("Appointment {$updated->id} cancelled by doctor");
 

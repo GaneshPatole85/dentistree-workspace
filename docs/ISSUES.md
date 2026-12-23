@@ -23,7 +23,7 @@ This file tracks all findings discovered during onboarding and their current sta
 - **T3 [RESOLVED]:** Doctor email Confirm/Cancel links read `.env` URLs (`APPOINTMENT_CONFIRM_URL`, `APPOINTMENT_CANCEL_URL`, falling back to `APP_URL`), protected by `signed` + single-use `action_token` + scanner-safe `GET` preview -> `POST` execution, and idempotent on repeat clicks.
 - **T4 [RESOLVED]:** Doctor email Confirm/Cancel buttons enforce inline `color: #ffffff !important;` on both `<a>` and inner `<span>`.
 - **T5 [RESOLVED]:** Confirmation email includes `preferred_date`, patient details, and clinic contacts, logs failures, and avoids duplicate sends on repeat clicks.
-- **T6 [RESOLVED]:** Home page `"5,000+ Happy Patients"` badge reads live visited count from MySQL (`VISITED_PATIENTS_BASE` + confirmed appointments with `visited_at`), via signed single-use `appointments.visit` flow.
+- **T6 [RESOLVED]:** Dynamic Happy Patients count via [`Appointment::happyPatientsCount()`](file:///d:/dentistree-workspace/app/Models/Appointment.php) (`PATIENT_COUNT_BASE` default `0` + unique completed visits deduplicated on normalized phone + name, cached with failure fallback, shared by View Composer across `home`/`gallery`/`ourteam` with count-up animation), backed by doctor-only signed `complete` (IST date-guarded) and `undo` flows.
 - **T7 [RESOLVED]:** Footer Contact email row aligned inside its indented bulleted item across `1440px`, `768px`, and `375px`.
 - **T8 [RESOLVED]:** Navbar shortened to `74px` desktop / `66px` mobile height with unified mobile drawer and `84px` anchor scroll offset.
 

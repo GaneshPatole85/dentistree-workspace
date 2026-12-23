@@ -54,9 +54,16 @@ Route::post('/appointments/{appointment}/cancel', [AppointmentController::class,
     ->middleware('throttle:20,1')
     ->name('appointments.cancel.execute');
 
-Route::get('/appointments/{appointment}/visit', [AppointmentController::class, 'showVisit'])
+Route::get('/appointments/{appointment}/complete', [AppointmentController::class, 'showComplete'])
     ->middleware('signed')
-    ->name('appointments.visit');
-Route::post('/appointments/{appointment}/visit', [AppointmentController::class, 'markVisited'])
+    ->name('appointments.complete');
+Route::post('/appointments/{appointment}/complete', [AppointmentController::class, 'markCompleted'])
     ->middleware('throttle:20,1')
-    ->name('appointments.visit.execute');
+    ->name('appointments.complete.execute');
+
+Route::get('/appointments/{appointment}/complete/undo', [AppointmentController::class, 'showUndoComplete'])
+    ->middleware('signed')
+    ->name('appointments.complete.undo');
+Route::post('/appointments/{appointment}/complete/undo', [AppointmentController::class, 'undoCompleted'])
+    ->middleware('throttle:20,1')
+    ->name('appointments.complete.undo.execute');
