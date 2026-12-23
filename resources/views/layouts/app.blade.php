@@ -198,7 +198,7 @@
           <li><a href="#">Ghatkopar (W), Mumbai 400 086</a></li>
           <li><a href="tel:+919869331061">+91 9869331061</a></li>
           <li><a href="tel:+919967967977">+91 9967967977</a></li>
-          <li><a href="mailto:omprakashgajre124@gmail.com">Email: omprakashgajre124@gmail.com</a></li>
+          <li class="footer-email-row"><span class="footer-contact-label">Email:</span> <a href="mailto:omprakashgajre124@gmail.com">omprakashgajre124@gmail.com</a></li>
         </ul>
       </div>
     </div>
