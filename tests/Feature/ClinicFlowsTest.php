@@ -210,6 +210,8 @@ class ClinicFlowsTest extends TestCase
 
         $this->assertStringContainsString("https://dentistreeimplantstudio.com/appointments/{$appointment->id}/confirm", $capturedHtml);
         $this->assertStringContainsString("https://dentistreeimplantstudio.com/appointments/{$appointment->id}/cancel", $capturedHtml);
+        $this->assertStringContainsString('color: #ffffff !important;"><span style="color: #ffffff !important;">✅ Confirm Appointment</span>', $capturedHtml);
+        $this->assertStringContainsString('color: #ffffff !important;"><span style="color: #ffffff !important;">❌ Cancel Appointment</span>', $capturedHtml);
         $this->assertStringNotContainsString('http://localhost', $capturedHtml);
         $this->assertStringNotContainsString('127.0.0.1', $capturedHtml);
     }

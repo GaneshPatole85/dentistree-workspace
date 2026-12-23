@@ -228,8 +228,8 @@
             <div class="actions-section">
                 <div class="actions-title">🔴 Quick Actions</div>
                 <div class="button-container">
-                    <a href="{{ $confirmUrl }}" class="btn btn-confirm">✅ Confirm Appointment</a>
-                    <a href="{{ $cancelUrl }}" class="btn btn-cancel">❌ Cancel Appointment</a>
+                    <a href="{{ $confirmUrl }}" class="btn btn-confirm" style="display: inline-block; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; margin: 4px 8px; background: #059669; color: #ffffff !important;"><span style="color: #ffffff !important;">✅ Confirm Appointment</span></a>
+                    <a href="{{ $cancelUrl }}" class="btn btn-cancel" style="display: inline-block; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; margin: 4px 8px; background: #dc2626; color: #ffffff !important;"><span style="color: #ffffff !important;">❌ Cancel Appointment</span></a>
                 </div>
                 <div class="instructions">
                     Please click one of the buttons above to confirm or cancel this appointment.<br>
