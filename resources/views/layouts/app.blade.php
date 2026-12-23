@@ -17,8 +17,9 @@
   }
 
   .nav-logo .logo-image {
-    max-width: 170px;
-    height: auto;
+    max-width: 160px;
+    height: 60px;
+    width: auto;
   }
 
   .nav-logo .logo-text {
