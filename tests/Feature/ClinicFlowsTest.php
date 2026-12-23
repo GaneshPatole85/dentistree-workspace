@@ -130,25 +130,127 @@ class ClinicFlowsTest extends TestCase
             'status' => 'pending',
         ]);
 
-        // Unsigned requests must be rejected
+        $this->assertNotEmpty($appointment->action_token);
+
+        // Unsigned and tampered-token requests must be rejected
         $this->get("/appointments/{$appointment->id}/confirm")->assertStatus(403);
         $this->get("/appointments/{$appointment->id}/cancel")->assertStatus(403);
 
-        // Signed confirm succeeds and writes confirmed_at
-        $confirmUrl = URL::signedRoute('appointments.confirm', ['appointment' => $appointment->id]);
-        $this->get($confirmUrl)->assertRedirect(route('home') . '#appointment');
+        $badTokenUrl = URL::signedRoute('appointments.confirm', [
+            'appointment' => $appointment->id,
+            'token' => 'wrong-token',
+        ]);
+        $this->get($badTokenUrl)->assertStatus(403);
+
+        // Scanner-safe GET preview must NOT mutate status or send email
+        $confirmGetUrl = URL::signedRoute('appointments.confirm', [
+            'appointment' => $appointment->id,
+            'token' => $appointment->action_token,
+        ]);
+        $this->get($confirmGetUrl)
+            ->assertStatus(200)
+            ->assertSee('Yes, Confirm Appointment');
+
+        $appointment->refresh();
+        $this->assertSame('pending', $appointment->status);
+        $this->assertNull($appointment->confirmed_at);
+
+        // First POST confirms once and clears single-use action_token
+        $this->post(route('appointments.confirm.execute', ['appointment' => $appointment->id]), [
+            'token' => $appointment->action_token,
+        ])->assertRedirect(route('home') . '#appointment');
 
         $appointment->refresh();
         $this->assertSame('confirmed', $appointment->status);
         $this->assertNotNull($appointment->confirmed_at);
+        $this->assertNull($appointment->action_token);
 
-        // Signed cancel succeeds and writes cancelled_at
-        $cancelUrl = URL::signedRoute('appointments.cancel', ['appointment' => $appointment->id]);
-        $this->get($cancelUrl)->assertRedirect(route('home') . '#appointment');
+        // Repeat GET and repeat/conflicting POST must NOT overwrite status
+        $this->get($confirmGetUrl)
+            ->assertStatus(200)
+            ->assertSee('Appointment Already Confirmed');
+
+        $this->post(route('appointments.cancel.execute', ['appointment' => $appointment->id]), [
+            'token' => 'any-token',
+        ])->assertRedirect(route('home') . '#appointment');
+
+        $appointment->refresh();
+        $this->assertSame('confirmed', $appointment->status);
+        $this->assertNull($appointment->cancelled_at);
+    }
+
+    public function test_doctor_email_action_links_use_configured_production_app_url(): void
+    {
+        config(['app.url' => 'https://dentistreeimplantstudio.com']);
+
+        $appointment = Appointment::create([
+            'first_name' => 'Rohan',
+            'last_name' => 'Mehta',
+            'email' => 'rohan@example.com',
+            'phone' => '9876543213',
+            'age' => 35,
+            'gender' => 'male',
+            'preferred_date' => now()->addDays(3)->format('Y-m-d'),
+            'preferred_time_slot' => 'Morning 11:00 AM - 1:00 PM',
+            'appointment_type' => 'implant',
+            'urgency' => 'routine',
+            'status' => 'pending',
+        ]);
+
+        $capturedHtml = '';
+        Mail::shouldReceive('send')
+            ->once()
+            ->withArgs(function ($view, $data) use (&$capturedHtml) {
+                $capturedHtml = view($view, $data)->render();
+                return $view === 'emails.doctor-appointment-request';
+            });
+
+        $service = new EmailService();
+        $this->assertTrue($service->sendAppointmentRequestToDoctor($appointment));
+
+        $this->assertStringContainsString("https://dentistreeimplantstudio.com/appointments/{$appointment->id}/confirm", $capturedHtml);
+        $this->assertStringContainsString("https://dentistreeimplantstudio.com/appointments/{$appointment->id}/cancel", $capturedHtml);
+        $this->assertStringNotContainsString('http://localhost', $capturedHtml);
+        $this->assertStringNotContainsString('127.0.0.1', $capturedHtml);
+    }
+
+    public function test_cancel_flow_updates_cancelled_at_once_with_valid_token(): void
+    {
+        Mail::fake();
+        Http::fake();
+        config(['sms.enabled' => false]);
+
+        $appointment = Appointment::create([
+            'first_name' => 'Meera',
+            'last_name' => 'Joshi',
+            'email' => 'meera@example.com',
+            'phone' => '9876543214',
+            'age' => 29,
+            'gender' => 'female',
+            'preferred_date' => now()->addDays(2)->format('Y-m-d'),
+            'preferred_time_slot' => 'Evening 7:00 PM - 9:00 PM',
+            'appointment_type' => 'consultation',
+            'urgency' => 'routine',
+            'status' => 'pending',
+        ]);
+
+        $cancelGetUrl = URL::signedRoute('appointments.cancel', [
+            'appointment' => $appointment->id,
+            'token' => $appointment->action_token,
+        ]);
+
+        $this->get($cancelGetUrl)
+            ->assertStatus(200)
+            ->assertSee('Yes, Cancel Appointment');
+
+        $this->post(route('appointments.cancel.execute', ['appointment' => $appointment->id]), [
+            'token' => $appointment->action_token,
+        ])->assertRedirect(route('home') . '#appointment');
 
         $appointment->refresh();
         $this->assertSame('cancelled', $appointment->status);
         $this->assertNotNull($appointment->cancelled_at);
+        $this->assertNull($appointment->action_token);
     }
 
     public function test_sms_service_respects_disabled_flag_and_never_logs_passwords(): void

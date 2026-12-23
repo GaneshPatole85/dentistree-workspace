@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Services\DoctorNotificationService;
 use App\Services\EmailService;
 use App\Services\SMSService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class AppointmentController extends Controller
@@ -111,55 +112,123 @@ class AppointmentController extends Controller
     }
 
     /**
-     * Confirm appointment (from email link)
+     * Render scanner-safe confirmation page before confirming appointment.
      */
-    public function confirm(Appointment $appointment)
+    public function showConfirm(Request $request, Appointment $appointment)
     {
-        try {
-            $appointment->update([
-                'status' => 'confirmed',
-                'confirmed_at' => now()
-            ]);
-
-            $this->emailService->sendConfirmationToPatient($appointment);
-            $this->smsService->sendConfirmationToPatient($appointment);
-
-            Log::info("Appointment {$appointment->id} confirmed by doctor");
-
-            return redirect()->route('home')
-                ->with('success', 'Appointment confirmed successfully! Patient has been notified.')
-                ->withFragment('appointment');
-        } catch (\Exception $e) {
-            Log::error("Failed to confirm appointment {$appointment->id}: " . $e->getMessage());
-            return redirect()->route('home')
-                ->with('error', 'Failed to confirm appointment. Please try again.')
-                ->withFragment('appointment');
-        }
+        return $this->renderActionConfirmationPage($request, $appointment, 'confirm');
     }
 
     /**
-     * Cancel appointment (from email link)
+     * Render scanner-safe confirmation page before cancelling appointment.
      */
-    public function cancel(Appointment $appointment)
+    public function showCancel(Request $request, Appointment $appointment)
     {
-        try {
-            $appointment->update([
-                'status' => 'cancelled',
-                'cancelled_at' => now()
+        return $this->renderActionConfirmationPage($request, $appointment, 'cancel');
+    }
+
+    /**
+     * Confirm appointment (single-use POST from confirmation page).
+     */
+    public function confirm(Request $request, Appointment $appointment)
+    {
+        return $this->processAppointmentAction($request, $appointment, 'confirmed');
+    }
+
+    /**
+     * Cancel appointment (single-use POST from confirmation page).
+     */
+    public function cancel(Request $request, Appointment $appointment)
+    {
+        return $this->processAppointmentAction($request, $appointment, 'cancelled');
+    }
+
+    private function renderActionConfirmationPage(Request $request, Appointment $appointment, string $action)
+    {
+        if ($appointment->status !== 'pending') {
+            return view('appointments.action-confirm', [
+                'appointment' => $appointment,
+                'action' => $action,
+                'alreadyProcessed' => true,
             ]);
+        }
 
-            $this->emailService->sendCancellationToPatient($appointment);
+        $token = (string) $request->query('token', '');
+        if (empty($appointment->action_token) || !hash_equals((string) $appointment->action_token, $token)) {
+            abort(403, 'Invalid or expired appointment action link.');
+        }
 
-            Log::info("Appointment {$appointment->id} cancelled by doctor");
+        $executeRoute = $action === 'confirm'
+            ? 'appointments.confirm.execute'
+            : 'appointments.cancel.execute';
 
-            return redirect()->route('home')
-                ->with('success', 'Appointment cancelled successfully! Patient has been notified.')
-                ->withFragment('appointment');
+        return view('appointments.action-confirm', [
+            'appointment' => $appointment,
+            'action' => $action,
+            'alreadyProcessed' => false,
+            'token' => $token,
+            'postUrl' => route($executeRoute, ['appointment' => $appointment->id]),
+        ]);
+    }
+
+    private function processAppointmentAction(Request $request, Appointment $appointment, string $targetStatus)
+    {
+        $token = (string) $request->input('token', '');
+        $outcome = null;
+
+        try {
+            $outcome = DB::transaction(function () use ($appointment, $targetStatus, $token) {
+                $locked = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+
+                if ($locked->status !== 'pending') {
+                    return ['state' => 'already_processed', 'appointment' => $locked];
+                }
+
+                if (empty($locked->action_token) || !hash_equals((string) $locked->action_token, $token)) {
+                    return ['state' => 'invalid_token', 'appointment' => $locked];
+                }
+
+                $timestampField = $targetStatus === 'confirmed' ? 'confirmed_at' : 'cancelled_at';
+                $locked->update([
+                    'status' => $targetStatus,
+                    $timestampField => now(),
+                    'action_token' => null,
+                ]);
+
+                return ['state' => 'updated', 'appointment' => $locked->fresh()];
+            });
         } catch (\Exception $e) {
-            Log::error("Failed to cancel appointment {$appointment->id}: " . $e->getMessage());
+            Log::error("Failed to update appointment {$appointment->id} to {$targetStatus}: " . $e->getMessage());
             return redirect()->route('home')
-                ->with('error', 'Failed to cancel appointment. Please try again.')
+                ->with('error', "Failed to update appointment. Please try again.")
                 ->withFragment('appointment');
         }
+
+        if ($outcome['state'] === 'invalid_token') {
+            abort(403, 'Invalid or expired appointment action token.');
+        }
+
+        $updated = $outcome['appointment'];
+
+        if ($outcome['state'] === 'already_processed') {
+            return redirect()->route('home')
+                ->with('success', "Appointment #{$updated->id} was already {$updated->status}; no duplicate notification was sent.")
+                ->withFragment('appointment');
+        }
+
+        if ($targetStatus === 'confirmed') {
+            $this->emailService->sendConfirmationToPatient($updated);
+            $this->smsService->sendConfirmationToPatient($updated);
+            Log::info("Appointment {$updated->id} confirmed by doctor");
+            $msg = 'Appointment confirmed successfully! Patient has been notified.';
+        } else {
+            $this->emailService->sendCancellationToPatient($updated);
+            Log::info("Appointment {$updated->id} cancelled by doctor");
+            $msg = 'Appointment cancelled successfully! Patient has been notified.';
+        }
+
+        return redirect()->route('home')
+            ->with('success', $msg)
+            ->withFragment('appointment');
     }
 }

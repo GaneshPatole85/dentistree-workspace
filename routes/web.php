@@ -39,10 +39,17 @@ Route::get('/ourteam', [TeamController::class, 'index'])->name('ourteam');
 Route::get('/gallery', [HomeController::class, 'gallery'])->name('gallery');
 Route::get('/privacy-policy', [PrivacyPolicyController::class, 'index'])->name('privacy-policy');
 
-// Appointment Actions (signed links from doctor notification email)
-Route::get('/appointments/{appointment}/confirm', [AppointmentController::class, 'confirm'])
+// Appointment Actions (signed GET confirmation screen -> POST single-use action)
+Route::get('/appointments/{appointment}/confirm', [AppointmentController::class, 'showConfirm'])
     ->middleware('signed')
     ->name('appointments.confirm');
-Route::get('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])
+Route::post('/appointments/{appointment}/confirm', [AppointmentController::class, 'confirm'])
+    ->middleware('throttle:20,1')
+    ->name('appointments.confirm.execute');
+
+Route::get('/appointments/{appointment}/cancel', [AppointmentController::class, 'showCancel'])
     ->middleware('signed')
     ->name('appointments.cancel');
+Route::post('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])
+    ->middleware('throttle:20,1')
+    ->name('appointments.cancel.execute');

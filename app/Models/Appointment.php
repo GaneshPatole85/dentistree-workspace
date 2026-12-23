@@ -3,9 +3,18 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Appointment extends Model
 {
+    protected static function booted(): void
+    {
+        static::creating(function (Appointment $appointment) {
+            if (empty($appointment->action_token)) {
+                $appointment->action_token = Str::random(64);
+            }
+        });
+    }
     protected $fillable = [
         // Personal Information
         'first_name',
@@ -27,6 +36,7 @@ class Appointment extends Model
 
         // System fields
         'status',
+        'action_token',
         'confirmed_at',
         'cancelled_at',
     ];

@@ -15,8 +15,8 @@ class EmailService
     public function sendAppointmentRequestToDoctor(Appointment $appointment)
     {
         try {
-            $confirmUrl = $this->generateActionUrl('appointments.confirm', $appointment->id);
-            $cancelUrl = $this->generateActionUrl('appointments.cancel', $appointment->id);
+            $confirmUrl = $this->generateActionUrl('appointments.confirm', $appointment);
+            $cancelUrl = $this->generateActionUrl('appointments.cancel', $appointment);
             
             $doctorEmail = config('notification.doctor.email', 'dentistreeimplantcentre@gmail.com');
             
@@ -167,11 +167,31 @@ class EmailService
     }
     
     /**
-     * Generate a signed action URL for doctor email confirm/cancel links.
+     * Generate a signed, single-use action URL anchored to APP_URL for doctor email links.
      */
-    private function generateActionUrl($routeName, $appointmentId)
+    private function generateActionUrl(string $routeName, Appointment $appointment): string
     {
-        return URL::signedRoute($routeName, ['appointment' => $appointmentId]);
+        $appUrl = rtrim((string) config('app.url'), '/');
+        $params = ['appointment' => $appointment->id];
+        if (!empty($appointment->action_token)) {
+            $params['token'] = $appointment->action_token;
+        }
+
+        if ($appUrl !== '') {
+            URL::forceRootUrl($appUrl);
+            if (str_starts_with($appUrl, 'https://')) {
+                URL::forceScheme('https');
+            }
+        }
+
+        try {
+            return URL::signedRoute($routeName, $params);
+        } finally {
+            URL::forceRootUrl(null);
+            if (!app()->environment('production')) {
+                URL::forceScheme(null);
+            }
+        }
     }
 
     /**

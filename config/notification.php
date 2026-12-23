@@ -10,7 +10,7 @@ return [
     |
     */
 
-    'app_url' => env('APP_URL', 'http://localhost:8000'),
+    'app_url' => env('APP_URL'),
 
     'doctor' => [
         'email' => env('DOCTOR_EMAIL', env('MAIL_USERNAME', 'dentistreeimplantcentre@gmail.com')),
