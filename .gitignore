@@ -46,3 +46,37 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Oversized raw media (>500KB) kept locally / deployed directly to server
+/public/images/about.png
+/public/images/about2.png
+/public/images/Dental Implants.jpg
+/public/images/Dentistree.png
+/public/images/digital Oral Scanning.jpg.jpeg
+/public/images/Dr. Omprakash Gajre.jpeg
+/public/images/Gayatri O. Gajre.jpeg
+/public/images/img10.png
+/public/images/img11.JPG
+/public/images/img12.JPG
+/public/images/img13.JPG
+/public/images/img14.JPG
+/public/images/img15.JPG
+/public/images/img16.JPG
+/public/images/img17.JPG
+/public/images/img18.JPG
+/public/images/img19.JPG
+/public/images/img2.png
+/public/images/img20.JPG
+/public/images/img3.JPG
+/public/images/img4.png
+/public/images/img5.JPG
+/public/images/img6.JPG
+/public/images/img7.png
+/public/images/img8.png
+/public/images/Orthodontic Treatment.jpg
+/public/images/service2.jpeg
+/public/images/service3.jpeg
+/public/images/service4.png
+/public/images/service5.png
+/public/images/services1.jpeg
+/public/images/Single Sitting Root Canal.jpg
