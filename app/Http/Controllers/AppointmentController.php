@@ -395,8 +395,7 @@ class AppointmentController extends Controller
         } catch (\Exception $e) {
             Log::error("Failed to update appointment {$appointment->id} to {$targetStatus}: " . $e->getMessage());
             return redirect()->route('home')
-                ->with('error', "Failed to update appointment. Please try again.")
-                ->withFragment('appointment');
+                ->with('error', "Failed to update appointment. Please try again.");
         }
 
         if ($outcome['state'] === 'invalid_token') {
@@ -407,8 +406,7 @@ class AppointmentController extends Controller
 
         if ($outcome['state'] === 'already_processed') {
             return redirect()->route('home')
-                ->with('success', "Appointment #{$updated->id} was already {$updated->status}; no duplicate notification was sent.")
-                ->withFragment('appointment');
+                ->with('success', "Appointment #{$updated->id} was already {$updated->status}; no duplicate notification was sent.");
         }
 
         if ($targetStatus === 'confirmed') {
@@ -420,8 +418,7 @@ class AppointmentController extends Controller
             $completeUrl = $this->emailService->generateDoctorActionUrl('appointments.complete', $updated, $updated->visit_token);
             return redirect()->route('home')
                 ->with('success', 'Appointment confirmed successfully! Patient has been notified.')
-                ->with('completeUrl', $completeUrl)
-                ->withFragment('appointment');
+                ->with('completeUrl', $completeUrl);
         }
 
         Appointment::clearHappyPatientsCache();
@@ -429,7 +426,6 @@ class AppointmentController extends Controller
         Log::info("Appointment {$updated->id} cancelled by doctor");
 
         return redirect()->route('home')
-            ->with('success', 'Appointment cancelled successfully! Patient has been notified.')
-            ->withFragment('appointment');
+            ->with('success', 'Appointment cancelled successfully! Patient has been notified.');
     }
 }

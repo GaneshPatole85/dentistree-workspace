@@ -91,7 +91,7 @@ class Appointment extends Model
 
     public function isCompleted(): bool
     {
-        return $this->status === 'completed' && $this->completed_at !== null;
+        return $this->status === 'completed';
     }
 
     public function isVisited(): bool
@@ -118,7 +118,7 @@ class Appointment extends Model
 
     public function scopeCompleted($query)
     {
-        return $query->where('status', 'completed')->whereNotNull('completed_at');
+        return $query->where('status', 'completed');
     }
 
     public static function clearHappyPatientsCache(): void
@@ -146,9 +146,9 @@ class Appointment extends Model
         try {
             $uniqueCompleted = (int) Cache::remember(
                 self::HAPPY_PATIENTS_CACHE_KEY,
-                now()->addMinutes(60),
+                now()->addSeconds(60),
                 function () {
-                    if (!Schema::hasTable('appointments') || !Schema::hasColumn('appointments', 'completed_at')) {
+                    if (!Schema::hasTable('appointments') || !Schema::hasColumn('appointments', 'status')) {
                         return 0;
                     }
 

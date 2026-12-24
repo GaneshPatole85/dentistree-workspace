@@ -163,7 +163,7 @@ class ClinicFlowsTest extends TestCase
         // First POST confirms once and clears single-use action_token
         $this->post(route('appointments.confirm.execute', ['appointment' => $appointment->id]), [
             'token' => $appointment->action_token,
-        ])->assertRedirect(route('home') . '#appointment');
+        ])->assertRedirect(route('home'));
 
         $appointment->refresh();
         $this->assertSame('confirmed', $appointment->status);
@@ -177,7 +177,7 @@ class ClinicFlowsTest extends TestCase
 
         $this->post(route('appointments.cancel.execute', ['appointment' => $appointment->id]), [
             'token' => 'any-token',
-        ])->assertRedirect(route('home') . '#appointment');
+        ])->assertRedirect(route('home'));
 
         $appointment->refresh();
         $this->assertSame('confirmed', $appointment->status);
@@ -257,7 +257,7 @@ class ClinicFlowsTest extends TestCase
 
         $this->post(route('appointments.cancel.execute', ['appointment' => $appointment->id]), [
             'token' => $appointment->action_token,
-        ])->assertRedirect(route('home') . '#appointment');
+        ])->assertRedirect(route('home'));
 
         $appointment->refresh();
         $this->assertSame('cancelled', $appointment->status);
@@ -304,12 +304,12 @@ class ClinicFlowsTest extends TestCase
         $token = $appointment->action_token;
         $this->post(route('appointments.confirm.execute', ['appointment' => $appointment->id]), [
             'token' => $token,
-        ])->assertRedirect(route('home') . '#appointment');
+        ])->assertRedirect(route('home'));
 
         // Confirming a second time must NOT send duplicate emails
         $this->post(route('appointments.confirm.execute', ['appointment' => $appointment->id]), [
             'token' => $token,
-        ])->assertRedirect(route('home') . '#appointment');
+        ])->assertRedirect(route('home'));
 
         $this->assertSame(['emails.patient-confirmation', 'emails.doctor-appointment-completion'], $sentViews);
         $this->assertStringContainsString('Kavita Nair', $renderedConfirmHtml);
@@ -387,7 +387,7 @@ class ClinicFlowsTest extends TestCase
         ]);
         $this->post(route('appointments.confirm.execute', ['appointment' => $futureAppt->id]), [
             'token' => $futureAppt->action_token,
-        ])->assertRedirect(route('home') . '#appointment');
+        ])->assertRedirect(route('home'));
         $futureAppt->refresh();
 
         $futureCompleteUrl = URL::signedRoute('appointments.complete', [
@@ -402,7 +402,7 @@ class ClinicFlowsTest extends TestCase
         // Confirm today's appointment -> count stays 0
         $this->post(route('appointments.confirm.execute', ['appointment' => $pending->id]), [
             'token' => $pending->action_token,
-        ])->assertRedirect(route('home') . '#appointment');
+        ])->assertRedirect(route('home'));
         $pending->refresh();
         $this->assertNotEmpty($pending->visit_token);
         $this->assertSame(0, Appointment::happyPatientsCount());
@@ -481,6 +481,17 @@ class ClinicFlowsTest extends TestCase
         $repeatVisit->delete();
         $this->assertSame(0, Appointment::happyPatientsCount());
         $this->get('/')->assertSee('0+ Happy Patients');
+
+        // Direct DB/status='completed' row (even with completed_at null) also counts once per unique patient
+        Appointment::create([
+            'first_name' => 'Vikram',
+            'last_name' => 'Joshi',
+            'phone' => '9876543288',
+            'preferred_date' => $todayIst,
+            'status' => 'completed',
+        ]);
+        $this->assertSame(1, Appointment::happyPatientsCount());
+        $this->get('/')->assertSee('1+ Happy Patients');
     }
 
     public function test_pages_still_load_if_happy_patients_cache_or_query_fails(): void
